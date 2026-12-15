@@ -77,6 +77,10 @@ The footer has an **Admin console** link (under About). She does everything ther
 audience, emails. She never needs to open GitHub, Supabase or Brevo herself; those are set up once
 (below) and then work in the background.
 
+The console is locked: it first asks for her **owner sign-in** (the email and password of her
+account in Supabase > Authentication > Users; public sign-ups are off, so nobody else can have one).
+She stays signed in on her own devices until she clicks **Sign out**. To change the password:
+Supabase > Authentication > Users > her account > Reset password.
 Search engines are told to skip the console, and nothing works there without her keys. Sign in once per device with:
 
 1. **GitHub access token:** on GitHub, Settings > Developer settings > Personal access tokens >
