@@ -79,45 +79,83 @@ const FOODS = {   // approximate protein per everyday serving
   "Dal, 1 katori cooked": 7, "Chana or rajma, 1 katori cooked": 10, "Curd, 1 cup": 7, "Milk, 1 glass": 6, "Paneer, 50 g": 9,
   "Egg, 1": 6, "Chicken, 100 g cooked": 25, "Fish, 100 g cooked": 22, "Soya chunks, 25 g dry": 13, "Peanuts, a handful (30 g)": 7,
   "Idli, 2": 4, "Roti, 1": 3, "Rice, 1 cup cooked": 4 };
-const PLATE = {   // groups, colour, rough share of the plate, example foods
-  veg: ["Vegetables, greens & fruit", "#6f9b5a", 50, ["Keerai / greens", "Beans poriyal", "Carrot-cucumber salad", "Guava", "Papaya", "Sambar vegetables"]],
-  grain: ["Whole grains & millets", "#d2a65a", 25, ["Ragi mudde", "Brown or red rice", "Millet dosa", "Whole-wheat roti", "Idli", "Plain white rice"]],
-  protein: ["Pulses, eggs, fish, meat, paneer", "#b8734f", 20, ["Dal", "Sundal / chana", "Egg", "Fish curry", "Chicken", "Paneer"]],
-  extra: ["Curd, nuts & seeds", "#8fa7b8", 5, ["Curd / buttermilk", "Handful of nuts", "Seeds (flax, sesame)"]] };
+// Plate groups: name, colour, rough share of the plate (ICMR-NIN "My Plate for the Day"), foods.
+// Each food: name, approx protein g, approx fibre g per medium serving, kind
+// (p plant · r plant but usually avoided in Jain food: roots, onion, sprouts · d dairy · e egg · m fish/meat).
+const PLATE = {
+  veg: ["Vegetables & greens", "#6f9b5a", 35, [["Palak / keerai, 1 katori", 3, 3, "p"], ["Bhindi sabzi, 1 katori", 2, 3, "p"], ["Beans or cabbage poriyal", 2, 3, "p"],
+    ["Mixed veg sabzi", 2, 3, "p"], ["Lauki / gourd curry", 1, 2, "p"], ["Cauliflower or broccoli", 2, 2.5, "p"], ["Cucumber-tomato salad", 1, 1.5, "p"], ["Carrot-beetroot salad", 1, 2.5, "r"]]],
+  fruit: ["Fruit", "#a9c46c", 15, [["Guava, 1", 1, 5, "p"], ["Apple, 1", 0.5, 4, "p"], ["Orange or mosambi, 1", 1, 3, "p"], ["Papaya, 1 cup", 1, 2.5, "p"], ["Banana, 1", 1, 2.5, "p"], ["Seasonal fruit bowl", 1, 3, "p"]]],
+  grain: ["Cereals & millets", "#d2a65a", 25, [["Ragi mudde or roti", 2, 3, "p"], ["Jowar roti, 1", 3, 3, "p"], ["Bajra roti, 1", 3, 3, "p"], ["Foxtail / little millet, 1 cup", 4, 3, "p"],
+    ["Brown or red rice, 1 cup", 5, 3.5, "p"], ["Whole-wheat chapati, 1", 3, 2, "p"], ["Oats or dalia, 1 bowl", 5, 4, "p"], ["Idli, 2", 4, 1.5, "p"], ["Dosa, 1", 3, 1, "p"],
+    ["Poha, 1 cup", 3, 1.5, "r"], ["Upma, 1 cup", 4, 1.5, "r"], ["White rice, 1 cup", 4, 0.6, "p"]]],
+  pulse: ["Dals & legumes", "#b8734f", 15, [["Dal (toor / moong), 1 katori", 7, 4, "p"], ["Rajma, 1 katori", 8, 6, "p"], ["Chana / chole, 1 katori", 8, 6, "p"], ["Sambar, 1 katori", 4, 3, "p"],
+    ["Sundal, 1 small bowl", 6, 5, "p"], ["Moong sprouts, 1 cup", 4, 2, "r"], ["Besan or moong chilla, 2", 8, 3, "p"], ["Soya chunks, 25 g dry", 13, 3, "p"]]],
+  dairy: ["Dairy, eggs, fish & meat", "#8fa7b8", 7, [["Curd, 1 cup", 7, 0, "d"], ["Buttermilk, 1 glass", 3, 0, "d"], ["Milk, 1 glass", 6, 0, "d"], ["Paneer, 50 g", 9, 0, "d"],
+    ["Tofu, 100 g", 10, 1, "p"], ["Egg, 1", 6, 0, "e"], ["Fish, 100 g cooked", 22, 0, "m"], ["Chicken, 100 g cooked", 25, 0, "m"]]],
+  fat: ["Fats, nuts & seeds", "#c9a27e", 3, [["Handful of nuts (30 g)", 6, 3, "p"], ["Seeds (flax, sesame), 1 tbsp", 2, 2.5, "p"], ["Coconut or peanut chutney, 2 tbsp", 2, 1.5, "p"], ["Ghee or oil, 1 tsp", 0, 0, "p"]]] };
+const PLATE_FOOD = Object.fromEntries(Object.entries(PLATE).flatMap(([g, x]) => x[3].map(([f, p, fi, k]) => [f, { g, p, fi, k }])));
+const DIETS = { veg: ["Vegetarian", "prd", "dal, rajma, chana, paneer or curd"], egg: ["Eggetarian", "prde", "dal, chana, egg, paneer or curd"],
+  non: ["Non-vegetarian", "prdem", "dal, egg, fish or chicken"], vegan: ["Vegan", "pr", "dal, rajma, chana, tofu, soya or sprouts"], jain: ["Jain", "pd", "dal, chana, paneer or curd"] };
+const PORTION = { s: [0.75, "small"], m: [1, "medium"], l: [1.5, "large"] };
+const pressOn = (el, attr, v) => el.querySelectorAll(`[${attr}]`).forEach(b => { const on = b.getAttribute(attr) === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+const foodButtons = (attr, extra = () => "") => Object.entries(PLATE).map(([g, [name, col, , foods]]) =>
+  `<h3 style="--c:${col}">${name}</h3><div class="food-row">${foods.map(([f]) => `<button type="button" ${attr}="${esc(f)}">${esc(f)}${extra(f)}</button>`).join("")}</div>`).join("");
 
 const TOOLS = {
-  plate: { name: "Indian plate builder", icon: "recipe", blurb: "Tap foods onto your plate and see how balanced it is.",
-    html: () => `<p>Tap what's on your plate, one tap per serving. The ring shows the rough balance suggested by India's ICMR-NIN "My Plate for the Day": about half vegetables, greens and fruit, a quarter whole grains or millets, and the rest protein-rich foods, with curd and nuts alongside.</p>
-      <div class="plate-tool"><div class="plate-wrap"><div class="plate" id="plate"></div><div class="plate-legend" id="legend"></div></div>
-      <div>${Object.entries(PLATE).map(([g, [name, col, , foods]]) => `<h3 style="--c:${col}">${name}</h3><div class="food-row">${foods.map(f => `<button type="button" data-g="${g}">${f}</button>`).join("")}</div>`).join("")}
-      <div class="tool-actions"><button type="button" class="btn-pill light" id="clear">Clear plate</button></div></div></div>
-      <div class="result" id="advice"></div>`,
+  plate: { name: "Indian plate builder", icon: "recipe", group: "Food & nutrition", blurb: "Build a breakfast, lunch, dinner or snack plate and see how balanced it is.",
+    html: () => `<p>Choose the meal and how you eat, then tap what's on your plate, one tap per serving. The ring compares it with India's ICMR-NIN "My Plate for the Day": about half vegetables, greens and fruit, a quarter cereals or millets, a quarter dals, legumes and other protein foods, and just a little fat.</p>
+      <div class="reset-tabs" role="group" aria-label="Meal">${["breakfast", "lunch", "dinner", "snack"].map(m => `<button type="button" data-meal="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join("")}</div>
+      <div class="form-grid"><label>How do you eat?<select id="diet">${Object.entries(DIETS).map(([k, d]) => `<option value="${k}">${d[0]}</option>`).join("")}</select></label>
+      <label>Portion for the next tap<select id="size">${Object.entries(PORTION).map(([k, p]) => `<option value="${k}" ${k === "m" ? "selected" : ""}>${p[1][0].toUpperCase() + p[1].slice(1)} (${p[0]} serving)</option>`).join("")}</select></label></div>
+      <div class="plate-tool"><div class="plate-wrap"><div class="plate" id="plate" role="img"></div><div class="plate-legend" id="legend"></div></div>
+      <div>${foodButtons("data-food")}
+      <div class="tool-actions"><button type="button" class="btn-pill light" id="undo">Undo last</button><button type="button" class="btn-pill light" id="clear">Clear plate</button></div></div></div>
+      <div class="result" id="advice" aria-live="polite"></div>
+      <p class="tool-note">Protein and fibre are rough estimates for typical home portions. A guide to balance, not a diet plan: for a plan made for you, see a registered dietitian.</p>`,
     init(el) {
-      const n = { veg: 0, grain: 0, protein: 0, extra: 0 };
+      const items = [], $ = s => el.querySelector(s); let meal = "lunch";
       const draw = () => {
-        const total = Object.values(n).reduce((a, b) => a + b, 0);
+        const n = Object.fromEntries(Object.keys(PLATE).map(g => [g, 0])); let prot = 0, fib = 0;
+        items.forEach(({ f, s }) => { const d = PLATE_FOOD[f], x = PORTION[s][0]; n[d.g] += x; prot += d.p * x; fib += d.fi * x; });
+        const total = Object.values(n).reduce((a, b) => a + b, 0), sh = v => total ? v / total * 100 : 0;
         let at = 0; const stops = [];
-        for (const g in n) { const share = total ? n[g] / total * 100 : 0; if (share) stops.push(`${PLATE[g][1]} ${at}% ${at + share}%`); at += share; }
-        el.querySelector("#plate").style.background = total ? `conic-gradient(${stops.join(",")})` : "";
-        el.querySelector("#legend").innerHTML = Object.entries(PLATE).map(([g, [name, col, aim]]) =>
-          `<span><i style="background:${col}"></i>${name.split(",")[0]}: <b>${total ? Math.round(n[g] / total * 100) : 0}%</b> <small>(aim ~${aim}%)</small></span>`).join("");
-        const tips = [];
-        if (total) {
-          const sh = g => n[g] / total * 100;
-          if (sh("veg") < 40) tips.push("Add more vegetables, greens or a fruit: they should fill about half the plate.");
-          if (sh("grain") > 35) tips.push("Grains are taking over. Try a smaller rice or roti portion, or swap in millets.");
-          if (sh("protein") < 15) tips.push("Add a protein: dal, sundal, egg, fish, chicken or paneer.");
-          if (!n.extra) tips.push("A small bowl of curd or a few nuts rounds it off.");
-          if (!tips.length) tips.push("Lovely balance! This plate is close to the suggested proportions.");
-        }
-        el.querySelector("#advice").innerHTML = total ? `<ul>${tips.map(t => `<li>${t}</li>`).join("")}</ul>` : "<p>Your plate is empty. Tap a food to start.</p>";
+        for (const g in n) { const share = sh(n[g]); if (share) stops.push(`${PLATE[g][1]} ${at}% ${at + share}%`); at += share; }
+        $("#plate").style.background = total ? `conic-gradient(${stops.join(",")})` : "";
+        const legend = Object.entries(PLATE).map(([g, [name, col, aim]]) => [col, name, Math.round(sh(n[g])), aim]);
+        $("#plate").setAttribute("aria-label", total ? "Your plate: " + legend.map(([, name, p]) => `${name} ${p}%`).join(", ") : "Empty plate");
+        $("#legend").innerHTML = legend.map(([col, name, p, aim]) => `<span><i style="background:${col}"></i>${name}: <b>${p}%</b> <small>(aim ~${aim}%)</small></span>`).join("");
+        if (!total) return $("#advice").innerHTML = `<p>Your ${meal} plate is empty. Tap a food to start.</p>`;
+        const main = meal !== "snack", diet = $("#diet").value, tips = [];
+        if (sh(n.veg + n.fruit) < 40) tips.push("Fill about half the plate with vegetables, greens and fruit: add a sabzi, a salad or a fruit.");
+        if (sh(n.grain) > 35) tips.push("Cereals are more than a quarter of the plate. Try a smaller rice or roti portion and more vegetables.");
+        if (main && !n.grain) tips.push("A little cereal or millet (a roti, a small cup of rice or some ragi) gives steady energy.");
+        if (sh(n.pulse + n.dairy) < 15) tips.push(`Add a protein-rich food: ${DIETS[diet][2]}.`);
+        if (sh(n.fat) > 10) tips.push("Go easy on oil, ghee and chutneys: a little fat is enough.");
+        if (!tips.length) tips.push("Lovely balance! This plate is close to the suggested proportions.");
+        if (items.some(i => i.f.startsWith("White rice"))) tips.push(`Some days, try brown rice or a millet instead of white rice: see the <a href="#/tools/millet">millet swap guide</a>.`);
+        if (fib < (main ? 8 : 3)) tips.push("For more fibre, pick whole grains, millets, dals and whole fruit like guava or apple.");
+        if (!main && total > 3) tips.push("That's a big snack! If you're often this hungry between meals, add more protein to your main meals.");
+        if (diet === "vegan") tips.push("Eating vegan? Include calcium-rich ragi, sesame and tofu, and ask your doctor about vitamin B12.");
+        $("#advice").innerHTML = `<p><b>Your ${meal}:</b> ${items.map(({ f, s }) => esc(f) + (s === "m" ? "" : ` (${PORTION[s][1]})`)).join(" + ")}</p>
+          <p>About <b>${Math.round(prot)} g protein</b> and <b>${Math.round(fib)} g fibre</b>. For a ${main ? "main meal, around 15–20 g protein and 8 g or more of fibre" : "snack, around 5–10 g protein and a few grams of fibre"} is a comfortable aim (the day's fibre goal is 25–30 g).</p>
+          <ul>${tips.map(t => `<li>${t}</li>`).join("")}</ul>`;
       };
-      el.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { n[b.dataset.g]++; draw(); });
-      el.querySelector("#clear").onclick = () => { for (const g in n) n[g] = 0; draw(); };
-      draw();
+      const setDiet = () => {
+        const ok = DIETS[$("#diet").value][1];
+        el.querySelectorAll("[data-food]").forEach(b => b.hidden = !ok.includes(PLATE_FOOD[b.dataset.food].k));
+        for (let i = items.length; i--;) if (!ok.includes(PLATE_FOOD[items[i].f].k)) items.splice(i, 1);
+        draw();
+      };
+      el.querySelectorAll("[data-meal]").forEach(b => b.onclick = () => { meal = b.dataset.meal; pressOn(el, "data-meal", meal); draw(); });
+      el.querySelectorAll("[data-food]").forEach(b => b.onclick = () => { items.push({ f: b.dataset.food, s: $("#size").value }); draw(); });
+      $("#diet").onchange = setDiet;
+      $("#undo").onclick = () => { items.pop(); draw(); };
+      $("#clear").onclick = () => { items.length = 0; draw(); };
+      pressOn(el, "data-meal", meal); setDiet();
     } },
 
-  bmi: { name: "BMI & waist check", icon: "plus", blurb: "Body mass index with the cut-offs used for Indians.",
+  bmi: { name: "BMI & waist check", icon: "plus", group: "Food & nutrition", blurb: "Body mass index with the cut-offs used for Indians.",
     html: () => `<div class="form-grid"><label>Height (cm)<input id="h" type="number" min="100" max="230" inputmode="decimal"></label>
       <label>Weight (kg)<input id="w" type="number" min="25" max="300" inputmode="decimal"></label>
       <label>Waist (cm, optional)<input id="waist" type="number" min="40" max="200" inputmode="decimal"></label>
@@ -137,7 +175,7 @@ const TOOLS = {
       el.querySelectorAll("input,select").forEach(i => i.oninput = go);
     } },
 
-  water: { name: "Daily water needs", icon: "gut", blurb: "A starting point for how much to drink each day.",
+  water: { name: "Daily water needs", icon: "gut", group: "Gut", blurb: "A starting point for how much to drink each day.",
     html: () => `<div class="form-grid"><label>Weight (kg)<input id="w" type="number" min="25" max="300" inputmode="decimal"></label>
       <label>Exercise today (minutes)<input id="ex" type="number" min="0" max="600" value="0" inputmode="numeric"></label>
       <label class="check"><input id="hot" type="checkbox" checked> Hot or humid day</label></div>
@@ -152,7 +190,7 @@ const TOOLS = {
       el.querySelectorAll("input").forEach(i => i.oninput = go);
     } },
 
-  protein: { name: "Protein needs", icon: "nutrition", blurb: "Your daily protein target, with Indian foods to reach it.",
+  protein: { name: "Protein needs", icon: "nutrition", group: "Food & nutrition", blurb: "Your daily protein target, with Indian foods to reach it.",
     html: () => `<div class="form-grid"><label>Weight (kg)<input id="w" type="number" min="25" max="300" inputmode="decimal"></label>
       <label>Which fits you?<select id="goal"><option value="0.83">Adult, mostly inactive</option><option value="1.0">Over 60, or active most days</option><option value="1.2">Regular strength training</option></select></label></div>
       <div class="result" id="out"><p>Fill in your weight.</p></div>
@@ -174,7 +212,7 @@ const TOOLS = {
       go();
     } },
 
-  checkin: { name: "Mood & food check-in", icon: "mind", blurb: "Five quick questions, gentle ideas for this week.",
+  checkin: { name: "Mood & food check-in", icon: "mind", group: "Mind & sleep", blurb: "Five quick questions, gentle ideas for this week.",
     html: () => `<p>Answer honestly; nothing is saved or sent anywhere. This is a reflection, not a diagnosis.</p>
       <form id="ck">${CHECK.map((q, i) => `<fieldset><legend>${q[0]}</legend>${q[1].map((a, j) => `<label><input type="radio" name="q${i}" value="${j}" required> ${a}</label>`).join("")}</fieldset>`).join("")}
       <fieldset><legend>Over the last two weeks, have you often felt down, hopeless, or that things aren't worth it?</legend><label><input type="radio" name="low" value="1" required> Yes</label><label><input type="radio" name="low" value="0"> No</label></fieldset>
@@ -193,7 +231,7 @@ const TOOLS = {
       };
     } },
 
-  reset: { name: "7-day gentle resets", icon: "heart", blurb: "Small daily steps for your gut, sleep or sugar habits.",
+  reset: { name: "7-day gentle resets", icon: "heart", group: "Mind & sleep", blurb: "Small daily steps for your gut, sleep or sugar habits.",
     html: () => `<p>Pick one reset and do one small step a day. Ticks are saved on this device only.</p>
       <div class="reset-tabs">${Object.entries(RESETS).map(([k, r]) => `<button type="button" data-r="${k}">${r[0]}</button>`).join("")}</div>
       <div id="plan"></div>`,
@@ -213,7 +251,196 @@ const TOOLS = {
       };
       el.querySelectorAll("[data-r]").forEach(b => b.onclick = () => show(b.dataset.r));
       show(RESETS[localStorage.getItem("av-reset")] ? localStorage.getItem("av-reset") : "gut");
+    } },
+
+  calories: { name: "Calorie needs", icon: "nutrition", group: "Food & nutrition", blurb: "A daily energy range for your body and routine.",
+    html: () => `<div class="form-grid"><label>Age (years)<input id="age" type="number" min="18" max="100" inputmode="numeric"></label>
+      <label>Height (cm)<input id="h" type="number" min="100" max="230" inputmode="decimal"></label>
+      <label>Weight (kg)<input id="w" type="number" min="25" max="300" inputmode="decimal"></label>
+      <label>Sex<select id="sex"><option value="f">Woman</option><option value="m">Man</option></select></label>
+      <label>A usual day<select id="act"><option value="1.2">Mostly sitting (desk work, little walking)</option><option value="1.375" selected>Lightly active (daily walks, housework)</option>
+        <option value="1.55">Moderately active (exercise 3–5 days, or on your feet at work)</option><option value="1.725">Very active (hard physical work or daily training)</option></select></label></div>
+      <div class="result" id="out" aria-live="polite"><p>Fill in your age, height and weight.</p></div>
+      <p class="tool-note">Uses the Mifflin-St Jeor equation, a well-tested estimate of the energy your body uses at rest, multiplied by your activity. Real needs vary by a few hundred calories, so treat it as a range, and let hunger, energy and weight over weeks guide you. For comparison, ICMR-NIN (2020) puts a sitting adult Indian woman at about 1,660 kcal and man at about 2,110 kcal a day.</p>${caution}`,
+    init(el) {
+      const go = () => {
+        const age = num(el, "age"), h = num(el, "h"), w = num(el, "w"), man = el.querySelector("#sex").value === "m";
+        if (!(age >= 18 && h > 100 && w > 20)) return el.querySelector("#out").innerHTML = `<p>${age < 18 ? "This calculator is for adults (18+). Growing bodies have different needs: please ask a paediatrician or dietitian." : "Fill in your age, height and weight."}</p>`;
+        const bmr = 10 * w + 6.25 * h - 5 * age + (man ? 5 : -161), day = bmr * parseFloat(el.querySelector("#act").value), r50 = x => Math.round(x / 50) * 50;
+        el.querySelector("#out").innerHTML = `<div class="big ok">${r50(day * 0.9).toLocaleString("en-IN")}–${r50(day * 1.1).toLocaleString("en-IN")} kcal</div>
+          <p>a day to keep your weight steady. Your body uses about <b>${r50(bmr).toLocaleString("en-IN")} kcal</b> just at rest.</p>
+          <p>Spread over the day, that's roughly ${r50(day * 0.28)} kcal at each main meal and ${r50(day * 0.08)} kcal per snack. If a doctor or dietitian has suggested losing weight, a small cut of about 300–500 kcal a day is usually considered gentle; very low intakes are best done only with their guidance.</p>`;
+      };
+      el.querySelectorAll("input,select").forEach(i => i.oninput = go);
+    } },
+
+  millet: { name: "Millet swap guide", icon: "recipe", group: "Food & nutrition", blurb: "Pick an everyday dish and find its millet version.",
+    html: () => `<p>Millets (ragi, jowar, bajra, foxtail, little, kodo, barnyard) are traditional Indian grains with more fibre and minerals than polished rice or maida. Start small: swap one meal a few times a week.</p>
+      <div class="form-grid"><label>I usually eat…<select id="dish">${MILLETS.map((m, i) => `<option value="${i}">${m[0]}</option>`).join("")}</select></label></div>
+      <div class="result" id="out" aria-live="polite"></div>
+      <h3>Tips for cooking millets</h3><ul><li>Start with half-and-half: half rice or atta, half millet.</li><li>Rinse and soak whole millets for a few hours; they cook softer and are easier to digest.</li>
+      <li>Rotate different millets through the week rather than eating just one.</li><li>Pair millets with dal and vegetables, just like rice, for a balanced plate.</li></ul>
+      <p class="tool-note">If you have a thyroid condition, kidney stones or a sensitive gut, check with your doctor or dietitian about how much millet suits you.</p>`,
+    init(el) {
+      const go = () => { const [dish, swap, why] = MILLETS[el.querySelector("#dish").value];
+        el.querySelector("#out").innerHTML = `<p class="kicker">Instead of ${dish.toLowerCase()}</p><h3>${swap}</h3><p>${why}</p>`; };
+      el.querySelector("#dish").onchange = go; go();
+    } },
+
+  ironcal: { name: "Iron & calcium helper", icon: "heart", group: "Food & nutrition", blurb: "Indian food sources, and the pairings that help you absorb them.",
+    html: () => `<div class="reset-tabs" role="group" aria-label="Mineral">${Object.entries(MINERALS).map(([k, m]) => `<button type="button" data-min="${k}">${m[0]}</button>`).join("")}</div>
+      <div id="out" aria-live="polite"></div>`,
+    init(el) {
+      const show = k => {
+        const [name, need, src, help, avoid, note] = MINERALS[k], list = a => `<ul>${a.map(x => `<li>${x}</li>`).join("")}</ul>`;
+        pressOn(el, "data-min", k);
+        el.querySelector("#out").innerHTML = `<h2>${name}</h2><p>${need}</p><div class="info-cards"><div class="result"><h3>Good Indian sources</h3>${list(src)}</div>
+          <div class="result"><h3>Helps you absorb it</h3>${list(help)}</div><div class="result"><h3>Gets in the way</h3>${list(avoid)}</div></div><p class="tool-note">${note}</p>`;
+      };
+      el.querySelectorAll("[data-min]").forEach(b => b.onclick = () => show(b.dataset.min));
+      show("iron");
+    } },
+
+  snacks: { name: "Healthy snack ideas", icon: "recipe", group: "Food & nutrition", blurb: "Craving something sweet, salty or crunchy? Try these.",
+    html: () => `<p>What are you craving right now?</p>
+      <div class="reset-tabs" role="group" aria-label="Craving">${Object.entries(SNACKS).map(([k, s]) => `<button type="button" data-crave="${k}">${s[0]}</button>`).join("")}</div>
+      <div class="result" id="out" aria-live="polite"><p>Pick a craving to see ideas.</p></div>
+      <p class="tool-note">A snack with some protein or fibre keeps you full for longer. Hungry soon after a meal? Drink a glass of water and wait 10 minutes: thirst and boredom often feel like hunger.</p>`,
+    init(el) {
+      el.querySelectorAll("[data-crave]").forEach(b => b.onclick = () => { const [name, ideas] = SNACKS[b.dataset.crave]; pressOn(el, "data-crave", b.dataset.crave);
+        el.querySelector("#out").innerHTML = `<h3>${name}</h3><ul>${ideas.map(i => `<li>${i}</li>`).join("")}</ul>`; });
+    } },
+
+  fibre: { name: "Fibre tracker", icon: "gut", group: "Gut", blurb: "Tap what you ate today and see how close you are to 25–30 g.",
+    html: () => `<p>Tap each serving you've eaten today. Most adults are advised to aim for about 25–30 g of fibre a day; many Indian diets based on polished rice and maida fall short.</p>
+      <div class="food-groups">${foodButtons("data-fib", f => PLATE_FOOD[f].fi ? ` <small>~${PLATE_FOOD[f].fi} g</small>` : ` <small>0 g</small>`)}</div>
+      <div class="result" id="out" aria-live="polite"></div><div class="tool-actions"><button type="button" class="btn-pill light" id="undo">Undo last</button><button type="button" class="btn-pill light" id="clear">Start over</button></div>
+      <p class="tool-note">Numbers are rough estimates per everyday serving. Add fibre slowly over a week or two and drink enough water, or you may feel bloated. If you have a gut condition, ask your doctor or dietitian what suits you.</p>`,
+    init(el) {
+      const picked = [];
+      const go = () => {
+        const total = picked.reduce((a, f) => a + PLATE_FOOD[f].fi, 0), g = Math.round(total);
+        const ideas = Object.entries(PLATE_FOOD).filter(([f, d]) => d.fi >= 4 && !picked.includes(f)).map(([f]) => f.split(",")[0].toLowerCase()).slice(0, 5);
+        el.querySelector("#out").innerHTML = picked.length ? `<div class="bar"><i style="width:${Math.min(100, total / 30 * 100)}%"></i></div>
+          <p><b>~${g} g</b> of fibre so far${total >= 25 ? " — you've reached the daily goal. Well done!" : `, about ${25 - g}–${30 - g} g to go.`}</p>
+          ${total < 25 && ideas.length ? `<p>Fibre-rich ideas: ${ideas.join(", ")}.</p>` : ""}` : "<p>Nothing yet. Tap a food to start.</p>";
+      };
+      el.querySelectorAll("[data-fib]").forEach(b => b.onclick = () => { picked.push(b.dataset.fib); go(); });
+      el.querySelector("#undo").onclick = () => { picked.pop(); go(); };
+      el.querySelector("#clear").onclick = () => { picked.length = 0; go(); };
+      go();
+    } },
+
+  gutfoods: { name: "Gut-friendly food check", icon: "gut", group: "Gut", blurb: "Tick what you had this week, get gentle ideas for your gut.",
+    html: () => `<p>Tick everything that was true for you on most days this week. Nothing is saved or sent.</p>
+      <div class="days">${GUT.map((g, i) => `<label><input type="checkbox" data-gut="${i}"> ${g[0]}</label>`).join("")}</div>
+      <div class="result" id="out" aria-live="polite"></div>
+      <h3>Easy fermented foods to try</h3><p>Homemade curd and curd rice, buttermilk (chaas / neer mor), idli, dosa, appam, dhokla, and kanji. Homemade versions usually have more live cultures than shelf-stable packaged ones.</p>
+      <p class="tool-note">Ongoing pain, blood in the stool, unplanned weight loss, or a change in bowel habits lasting more than a few weeks needs a doctor's check, not a food fix.</p>`,
+    init(el) {
+      const go = () => {
+        const miss = GUT.filter((g, i) => !el.querySelector(`[data-gut="${i}"]`).checked), have = GUT.length - miss.length;
+        el.querySelector("#out").innerHTML = `<div class="bar"><i style="width:${have / GUT.length * 100}%"></i></div><p><b>${have} of ${GUT.length}</b> gut-friendly habits.</p>` +
+          (miss.length ? `<h3>Ideas for next week</h3><ul>${miss.slice(0, 3).map(g => `<li>${g[1]}</li>`).join("")}</ul>${miss.length > 3 ? "<p>Pick just one or two: small changes that stick matter more than many at once.</p>" : ""}` : "<p>Lovely! Your gut microbes are well fed. Keep the variety going.</p>");
+      };
+      el.querySelectorAll("[data-gut]").forEach(c => c.onchange = go); go();
+    } },
+
+  sleep: { name: "Sleep & caffeine planner", icon: "brain", group: "Mind & sleep", blurb: "When to have your last chai or coffee, from your bedtime.",
+    html: () => `<div class="form-grid"><label>Usual bedtime<input id="bed" type="time" value="22:30"></label>
+      ${CAFFEINE.map(([k, label]) => `<label>${label}<input id="${k}" type="number" min="0" max="20" value="0" inputmode="numeric"></label>`).join("")}</div>
+      <div class="result" id="out" aria-live="polite"></div>
+      <p class="tool-note">Caffeine stays in the body for hours (about half is still there 5 hours later), so a 4 pm coffee can still be working at bedtime. Amounts vary a lot with how strong it's made; these are typical cups. If you're pregnant, have heart, anxiety or sleep problems, or take regular medicines, ask your doctor how much caffeine suits you.</p>`,
+    init(el) {
+      const t12 = m => { m = (m % 1440 + 1440) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`; };
+      const go = () => {
+        const [hh, mm] = (el.querySelector("#bed").value || "22:30").split(":").map(Number), bed = hh * 60 + mm;
+        const mg = CAFFEINE.reduce((a, [k, , per]) => a + (num(el, k) || 0) * per, 0);
+        el.querySelector("#out").innerHTML = `<div class="big ok">${t12(bed - 8 * 60)}</div><p>Ideally have your last tea or coffee by <b>${t12(bed - 8 * 60)}</b>, and at the latest by <b>${t12(bed - 6 * 60)}</b>.</p>
+          <ul><li>Finish dinner by about <b>${t12(bed - 3 * 60)}</b>, and keep it light.</li><li>Screens away and lights low from <b>${t12(bed - 30)}</b>.</li>
+          <li>Wake up at the same time every day, even on weekends.</li></ul>
+          ${mg ? `<p>Today's caffeine: about <b>${mg} mg</b>. ${mg > 400 ? "That's above the roughly 400 mg a day that most health bodies consider safe for healthy adults. Try swapping a cup or two for herbal tea, jeera water or buttermilk." : "That's within the roughly 400 mg a day most health bodies consider safe for healthy adults; timing matters most for sleep."}</p>` : ""}`;
+      };
+      el.querySelectorAll("input").forEach(i => i.oninput = go); go();
+    } },
+
+  breathe: { name: "Breathing timer", icon: "mind", group: "Mind & sleep", blurb: "A guided box or 4-7-8 breath to calm a busy mind.",
+    html: () => `<p>Sit comfortably, relax your shoulders and follow the circle. Breathe gently; it shouldn't feel like a strain.</p>
+      <div class="form-grid"><label>Pattern<select id="pat">${Object.entries(BREATHS).map(([k, b]) => `<option value="${k}">${b[0]}</option>`).join("")}</select></label>
+      <label>Rounds<select id="rounds"><option>3</option><option selected>5</option><option>10</option></select></label></div>
+      <div class="breath" id="circle" aria-hidden="true"><span id="count"></span></div>
+      <p class="breath-phase" id="phase" aria-live="polite">Press start when you're ready.</p>
+      <div class="tool-actions breath-actions"><button type="button" class="btn-pill" id="go">Start</button></div>
+      <p class="tool-note">If you feel dizzy or light-headed, stop and breathe normally. Slow breathing helps with everyday stress; it isn't a treatment for anxiety or panic attacks.</p>
+      <p class="care">If you're going through a hard time, you don't have to carry it alone. In India, Tele-MANAS is free and open 24×7: call <a href="tel:14416">14416</a>. In an emergency, call <a href="tel:112">112</a>.</p>`,
+    init(el) {
+      const $ = s => el.querySelector(s), circle = $("#circle"); let timer = null;
+      const stop = msg => { clearInterval(timer); timer = null; $("#go").textContent = "Start"; circle.className = "breath"; $("#count").textContent = ""; $("#phase").textContent = msg; };
+      $("#go").onclick = () => {
+        if (timer) return stop("Stopped. Start again whenever you like.");
+        const steps = BREATHS[$("#pat").value][1], rounds = +$("#rounds").value; let i = 0, round = 1, left = steps[0][1];
+        const show = () => { const [say, secs, kind] = steps[i]; if (kind !== "hold") { circle.style.transitionDuration = secs + "s"; circle.className = "breath " + kind; }
+          $("#phase").textContent = `${say} (round ${round} of ${rounds})`; $("#count").textContent = left; };
+        timer = setInterval(() => {
+          if (!el.isConnected) return clearInterval(timer);   // reader left the page
+          if (--left > 0) return $("#count").textContent = left;
+          if (++i === steps.length) { i = 0; if (++round > rounds) return stop("Done. Notice how your body feels now."); }
+          left = steps[i][1]; show();
+        }, 1000);
+        $("#go").textContent = "Stop"; show();
+      };
     } } };
+
+const MILLETS = [  // usual dish, millet version, why
+  ["White rice", "Foxtail (thinai) or little millet (samai) rice", "Cook it like rice, with a little more water. It brings more fibre and minerals than polished rice and keeps you full for longer. Lovely with sambar, rasam or curd."],
+  ["Wheat roti", "Jowar or bajra roti (or half-and-half atta)", "Jowar and bajra add fibre, and bajra is a good source of iron. Knead with warm water for softer rotis; start by mixing them into your usual atta."],
+  ["Idli or dosa", "Ragi, kodo or foxtail millet idli and dosa", "Replace half the rice in your batter with a millet. Ragi is one of the richest plant sources of calcium, and fermenting the batter makes nutrients easier to absorb."],
+  ["Rava upma", "Foxtail, barnyard or broken jowar upma", "Same tadka, same vegetables: the millet simply replaces refined rava, giving more fibre and a slower rise in blood sugar."],
+  ["Poha", "Jowar or millet flakes poha", "Use millet flakes the same way as rice flakes, with lots of vegetables and peanuts for protein."],
+  ["Khichdi or pongal", "Little millet or foxtail (thinai) khichdi or pongal", "Cook the millet with moong dal, ginger and pepper. Easy on the stomach and a good balance of cereal and pulse."],
+  ["Pulao or biryani", "Barnyard or little millet pulao", "These small millets cook up light and fluffy. Add plenty of vegetables and serve with raita."],
+  ["Oats or cornflakes", "Ragi malt, ragi kanji or ragi koozh", "A traditional warm breakfast drink, rich in calcium. Make it with milk, or with buttermilk and onion the Tamil Nadu way."],
+  ["Sweets and halwa", "Ragi or foxtail ladoo or halwa with jaggery", "Still a sweet, so keep the portion small, but you get fibre and minerals along with it."],
+  ["Biscuits and chips", "Popped jowar or roasted millet-flakes chivda", "A crunchy snack with more fibre and less refined flour. Go easy on salt and oil when you make it at home."]];
+
+const MINERALS = {  // name, daily need, sources, helps absorption, gets in the way, note
+  iron: ["Iron", "ICMR-NIN (2020) suggests about 29 mg a day for adult women and 19 mg for men. Low iron (anaemia) is very common in India, especially in women.",
+    ["Greens: amaranth (thandu keerai / chaulai), drumstick leaves (murungai), methi, palak", "Pulses: rajma, chana, horse gram (kollu), soya, lobia", "Millets: bajra and ragi",
+      "Garden cress seeds (halim / aliv) and sesame (til)", "Eggs, fish and chicken; the iron in these is absorbed best"],
+    ["Add vitamin C to the same meal: lemon on dal, amla, guava, orange, tomato or a raw salad", "Sprouting and fermenting (sprouts, idli, dosa, dhokla) make iron easier to absorb", "Cooking in an iron kadai or cast-iron pan now and then adds a little iron"],
+    ["Tea and coffee with meals: keep them at least an hour before or after", "Calcium supplements or a big glass of milk with your iron-rich meal", "Lots of bran or unsoaked whole grains in the same meal"],
+    "Feeling very tired, breathless or pale? Ask your doctor for a blood test before taking iron tablets: too much iron is harmful too."],
+  calcium: ["Calcium", "ICMR-NIN (2020) suggests about 1,000 mg a day for adults. Calcium and vitamin D together keep bones and teeth strong.",
+    ["Ragi (finger millet): one of the richest cereal sources", "Milk, curd, buttermilk and paneer", "Sesame seeds (til), especially unhulled", "Greens like amaranth, drumstick leaves and methi",
+      "Small fish eaten with their bones, like sardines (mathi)", "Tofu, rajma and chana"],
+    ["Vitamin D from sunlight: a little time outdoors on arms and face most days", "Spreading calcium foods over the day rather than all at once", "Staying active: walking and strength exercise help bones keep their calcium"],
+    ["Very salty packaged foods, which increase the calcium you lose", "Relying on palak: its calcium is poorly absorbed, so count ragi, dairy and sesame instead", "Lots of cola and fizzy drinks in place of milk or curd"],
+    "Please ask your doctor before starting calcium or vitamin D tablets; more isn't always better."] };
+
+const SNACKS = {
+  sweet: ["Something sweet", ["A fruit with a few nuts: banana, guava, apple or chikoo", "Two dates with a walnut or a spoon of peanut butter", "Curd with chopped fruit and a pinch of cinnamon", "One small ragi or oats ladoo made with jaggery", "Roasted makhana tossed with a little jaggery"]],
+  salty: ["Something salty", ["Roasted chana with a squeeze of lemon", "Masala buttermilk (chaas / neer mor)", "Sundal: chana, peanut or green gram with coconut", "Cucumber and carrot sticks with a hung-curd dip", "Roasted makhana with pepper and a pinch of salt"]],
+  crunchy: ["Something crunchy", ["A small handful of roasted peanuts or chana", "Murmura (puffed rice) bhel with lots of vegetables", "Popped jowar or homemade millet-flakes chivda", "Apple, guava or carrot slices", "A khakhra with a little green chutney"]],
+  creamy: ["Something creamy", ["A bowl of curd or raita", "Ragi malt or ragi kanji", "A banana and peanut smoothie, no added sugar", "Hung curd with fruit", "Warm turmeric milk"]],
+  filling: ["Really hungry", ["Moong sprouts chaat", "A besan or moong dal chilla", "One or two boiled eggs with pepper", "Paneer or tofu tikka", "A small bowl of dal with a roti"]] };
+
+const GUT = [  // habit, idea when missing
+  ["A fermented food, like curd, buttermilk, idli or dosa", "Add one fermented food a day: curd rice, a glass of buttermilk, idli, dosa or dhokla."],
+  ["Dal, rajma, chana or sundal", "Have a pulse on most days: dal, rajma, chana or sundal all feed your gut microbes with fibre."],
+  ["A whole grain or millet", "Swap one meal to ragi, jowar, bajra, brown rice or oats."],
+  ["Two or more kinds of vegetables a day", "Get two different vegetables into each main meal, in different colours."],
+  ["A whole fruit a day", "Eat a whole fruit (not juice) each day: guava, banana, papaya or apple."],
+  ["Onion, garlic, banana or oats", "Onion, garlic, slightly green bananas and oats contain prebiotic fibres that gut microbes love."],
+  ["Enough water (pale-yellow urine)", `Fibre works best with water: see the <a href="#/tools/water">daily water needs</a> tool.`],
+  ["At least one meal eaten slowly, without screens", "Eat one meal slowly, chewing well and without your phone. Digestion starts in the mouth."],
+  ["20 minutes or more of movement", "Take a short walk after your biggest meal: it helps digestion and blood sugar."]];
+
+const CAFFEINE = [["chai", "Cups of chai today", 40], ["coffee", "Cups of filter or instant coffee", 90], ["green", "Cups of green tea", 30], ["cola", "Cans of cola (330 ml)", 35], ["energy", "Energy drinks (250 ml)", 80]];
+
+const BREATHS = {  // name, steps: what to do, seconds, circle
+  box: ["Box breathing (4-4-4-4)", [["Breathe in", 4, "in"], ["Hold", 4, "hold"], ["Breathe out", 4, "out"], ["Hold", 4, "hold"]]],
+  calm: ["Calm breathing (in 4, out 6)", [["Breathe in", 4, "in"], ["Breathe out slowly", 6, "out"]]],
+  "478": ["4-7-8 breathing", [["Breathe in through your nose", 4, "in"], ["Hold", 7, "hold"], ["Breathe out slowly through your mouth", 8, "out"]]] };
 
 const CHECK = [  // question, answers (first = fine), idea when not fine
   ["How have you been sleeping?", ["Well, most nights", "Some bad nights", "Poorly most nights"], "Protect your sleep: a fixed wake-up time, a light early dinner, and screens away for the last half hour."],
@@ -249,7 +476,8 @@ const aiTools = () => Object.fromEntries((typeof AI_TOOLS === "undefined" ? [] :
 function toolsPage(id) {
   const all = { ...TOOLS, ...aiTools() }, t = all[id];
   if (!t) return { title: "Tools · Arogyaveda", html: `<div class="wrap">${head("Free tools", "Tools", "Simple, private tools for everyday eating and wellbeing. Nothing you type leaves your device.")}
-    <div class="tool-grid">${Object.entries(all).map(([k, x]) => `<a class="tool-card" href="#/tools/${k}"><span class="ti"><svg class="icon"><use href="#i-${x.icon}"/></svg></span><h3>${x.name}</h3><p>${x.blurb}</p></a>`).join("")}</div></div>` };
+    ${["Food & nutrition", "Gut", "Mind & sleep", "More tools"].map(g => [g, Object.entries(all).filter(([, x]) => (x.group || "More tools") === g)]).filter(([, list]) => list.length).map(([g, list]) =>
+      `<h2 class="tool-group">${esc(g)}</h2><div class="tool-grid">${list.map(([k, x]) => `<a class="tool-card" href="#/tools/${k}"><span class="ti"><svg class="icon"><use href="#i-${x.icon}"/></svg></span><h3>${x.name}</h3><p>${x.blurb}</p></a>`).join("")}</div>`).join("")}</div>` };
   return { title: t.name + " · Arogyaveda", html: `<div class="wrap tool"><a class="back" href="#/tools">← All tools</a>${head("Free tool", t.name, "")}<div id="tool">${t.html()}</div></div>`,
     after: () => t.init(page.querySelector("#tool")) };
 }
