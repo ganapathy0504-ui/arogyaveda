@@ -1,8 +1,8 @@
 # Putting Arogyaveda online, with automatic posts from Instagram, Facebook and YouTube
 
 Every 6 hours, GitHub checks her Instagram, Facebook Page and YouTube channel for new posts.
-Claude looks at each new picture and text. If it is about nutrition, gut health, a recipe or
-the mind, Claude writes a blog post from it and files it under the matching section, and the
+The AI (Groq) looks at each new picture and text. If it is about nutrition, gut health, a recipe or
+the mind, it writes a blog post from it and files it under the matching section, and the
 site updates by itself. Other posts (personal, art, events) are skipped.
 Auto posts end with "Based on my Instagram post / Facebook post / YouTube video, written with
 the help of AI." YouTube stories show the video at the top.
@@ -12,8 +12,8 @@ several platforms, only the first one becomes a blog post.
 
 ## One-time setup (about 30-45 minutes)
 
-1. **Claude API key (required):** at console.anthropic.com, create an API key and add a little
-   credit. Each post costs a few cents to turn into a blog post.
+1. **Groq API key (required):** at https://console.groq.com/keys, sign in and click **Create API
+   Key**. Groq's free plan is enough for this blog. The same key works for the console's AI writer.
 
 2. **Instagram (optional):**
    - In the Instagram app, go to Settings > Account type and switch @arogyaveda_2024 to a
@@ -46,7 +46,7 @@ several platforms, only the first one becomes a blog post.
 
      | Secret | Value |
      |---|---|
-     | `ANTHROPIC_API_KEY` | from step 1 |
+     | `GROQ_API_KEY` | from step 1 |
      | `IG_ACCESS_TOKEN` | from step 2 |
      | `FB_PAGE_ID` and `FB_PAGE_TOKEN` | from step 3 |
      | `YT_CHANNEL_ID` | from step 4 |
@@ -89,8 +89,8 @@ Search engines are told to skip the console, and nothing works there without her
    - Permissions: **Contents: Read and write**, **Actions: Read and write** (the second lets the
      console start newsletter sends).
    - Expiry: up to a year. When it expires, make a new one and paste it under Connections.
-2. **Claude API key (optional, for "Write with AI"):** at console.anthropic.com, create a separate
-   key named "admin console" and set a monthly spend limit. The key is kept only in that browser.
+2. **Groq API key (optional, for "Write with AI"):** at https://console.groq.com/keys, create a key
+   named "admin console" and paste it under Connections. The key is kept only in that browser.
    Use the console on her own phone or laptop, not on shared computers.
 
 In the console:

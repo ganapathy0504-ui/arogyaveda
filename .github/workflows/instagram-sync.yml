@@ -2,7 +2,7 @@
 # - Every 6 hours: new Instagram / Facebook / YouTube posts about food, health or the mind become blog posts.
 # - On every change (and every 6 hours): rebuilds the story pages used for link previews and Google,
 #   then shares stories written on the site to Instagram, Facebook and YouTube.
-# Repository secrets (Settings > Secrets and variables > Actions): ANTHROPIC_API_KEY, plus any of
+# Repository secrets (Settings > Secrets and variables > Actions): GROQ_API_KEY, plus any of
 # IG_ACCESS_TOKEN, FB_PAGE_ID + FB_PAGE_TOKEN, YT_CHANNEL_ID, YT_CLIENT_ID + YT_CLIENT_SECRET + YT_REFRESH_TOKEN.
 # Platforms without secrets are skipped. Optional variable SITE_URL if the site has its own domain. See SETUP.md.
 name: Blog and social sync
@@ -35,12 +35,12 @@ jobs:
         with:
           node-version: "22"
       - name: Social posts to blog
-        if: github.event_name != 'push'  # a site edit doesn't need a social check (saves Claude credit)
+        if: github.event_name != 'push'  # a site edit doesn't need a social check (saves AI use)
         run: |
           pip install -r tools/requirements.txt
           python tools/instagram_sync.py
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}

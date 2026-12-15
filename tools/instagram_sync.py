@@ -1,12 +1,12 @@
 """Turn new social posts about food, health or the mind into blog posts.
 
 Reads Instagram, a Facebook Page and a YouTube channel (each optional). Runs on a schedule
-(see .github/workflows/instagram-sync.yml). For each new post Claude looks at the picture and
+(see .github/workflows/instagram-sync.yml). For each new post the AI (Groq) looks at the picture and
 text, decides whether it fits one of the blog's sections, and if so writes an article.
 Results go to instagram-posts.js, which the site loads.
 
 Environment variables (set the ones for the platforms she uses):
-  ANTHROPIC_API_KEY                Claude API key (required)
+  GROQ_API_KEY                     Groq API key (required; console.groq.com/keys)
   IG_ACCESS_TOKEN                  Instagram long-lived token (Instagram API with Instagram Login)
   FB_PAGE_ID, FB_PAGE_TOKEN        Facebook Page id and Page access token
   YT_CHANNEL_ID                    YouTube channel id (starts with UC); no key needed
@@ -24,14 +24,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Literal
 
-import anthropic
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_JS = ROOT / "instagram-posts.js"
 SEEN = ROOT / "tools" / "instagram-seen.json"
 IMG_DIR = ROOT / "images" / "ig"
-MAX_NEW_PER_RUN = 10  # caps Claude spend if many posts arrive at once
+MAX_NEW_PER_RUN = 10  # caps AI use if many posts arrive at once
 IST = timezone(timedelta(hours=5, minutes=30))  # she posts from India; dates on the site are India dates
 LABEL = {"instagram": "Instagram post", "facebook": "Facebook post", "youtube": "YouTube video"}
 
@@ -113,23 +112,48 @@ def fetch_youtube(channel_id: str) -> list:
     return items
 
 
-def write_post(client: anthropic.Anthropic, item: dict, image: bytes | None) -> BlogPost | None:
-    content = [{"type": "text", "text": PROMPT.format(label=LABEL[item["source"]], caption=item["caption"] or "(no text)")}]
-    if image:
-        content.insert(0, {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                                        "data": base64.standard_b64encode(image).decode()}})
-    response = client.beta.messages.parse(
-        model="claude-opus-5-5",
-        max_tokens=16000,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        messages=[{"role": "user", "content": content}],
-        output_format=BlogPost,
-    )
-    if response.stop_reason != "end_turn":
-        print(f"  skipped: stop_reason={response.stop_reason}")
+GROQ = "https://api.groq.com/openai/v1"
+# Groq's line-up changes often, so the first of these that her key offers is used.
+# The first group can see pictures; the last is text only.
+VISION_MODELS = ["meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct",
+                 "qwen/qwen3.8-27b", "meta-models/muse-spark-open"]
+TEXT_MODELS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"]
+
+
+def groq(path: str, body: dict | None = None) -> dict:
+    req = urllib.request.Request(GROQ + path, data=json.dumps(body).encode() if body else None,
+                                 headers={"Authorization": "Bearer " + os.environ["GROQ_API_KEY"].strip(),
+                                          "Content-Type": "application/json", "User-Agent": "arogyaveda-sync"})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        return json.load(r)
+
+
+def pick_model() -> tuple[str, bool]:
+    """(model id, can it see pictures)"""
+    ids = {m["id"] for m in groq("/models")["data"]}
+    for m in VISION_MODELS + TEXT_MODELS:
+        if m in ids:
+            return m, m in VISION_MODELS
+    sys.exit("None of the expected Groq models is available. Groq offers: " + ", ".join(sorted(ids)))
+
+
+def write_post(model: tuple[str, bool], item: dict, image: bytes | None) -> BlogPost | None:
+    name, vision = model
+    text = (PROMPT.format(label=LABEL[item["source"]], caption=item["caption"] or "(no text)") +
+            "\n\nReply with only a JSON object with exactly these keys: " + json.dumps(BlogPost.model_json_schema()["properties"]))
+    content = [{"type": "text", "text": text}]
+    if image and vision:
+        content.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.standard_b64encode(image).decode()}})
+    choice = groq("/chat/completions", {"model": name, "messages": [{"role": "user", "content": content}],
+                                        "response_format": {"type": "json_object"}, "max_completion_tokens": 4000})["choices"][0]
+    if choice.get("finish_reason") != "stop":
+        print(f"  skipped: finish_reason={choice.get('finish_reason')}")
         return None
-    return response.parsed_output
+    try:
+        return BlogPost.model_validate_json(choice["message"]["content"])
+    except ValidationError as e:
+        print(f"  skipped: the AI's answer didn't fit ({e.error_count()} problems)")
+        return None
 
 
 def load_posts() -> list:
@@ -235,8 +259,9 @@ def main() -> None:
         items += fetch_youtube(env("YT_CHANNEL_ID"))
     if not items and not any(env(k) for k in ("IG_ACCESS_TOKEN", "FB_PAGE_ID", "YT_CHANNEL_ID")):
         sys.exit("Set at least one of IG_ACCESS_TOKEN, FB_PAGE_ID + FB_PAGE_TOKEN, YT_CHANNEL_ID")
-    client = anthropic.Anthropic()
-    added = sync(items, lambda item, image: write_post(client, item, image))
+    model = pick_model()
+    print(f"Using Groq model {model[0]}")
+    added = sync(items, lambda item, image: write_post(model, item, image))
     print(f"Done: {added} new blog post(s).")
 
 

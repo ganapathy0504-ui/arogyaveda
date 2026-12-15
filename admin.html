@@ -88,7 +88,7 @@
 (() => {
   const app = document.getElementById("app");
   const KEY = "arogyaveda-admin";
-  const cfg = Object.assign({ repo: "", token: "", claudeKey: "", sbRefresh: "" }, JSON.parse(localStorage.getItem(KEY) || "{}"));
+  const cfg = Object.assign({ repo: "", token: "", groqKey: "", sbRefresh: "" }, JSON.parse(localStorage.getItem(KEY) || "{}"));
   const saveCfg = () => localStorage.setItem(KEY, JSON.stringify(cfg));
   // On GitHub Pages the address tells us the repository: <owner>.github.io/<repo>/
   if (!cfg.repo && location.hostname.endsWith(".github.io")) {
@@ -143,7 +143,7 @@
   const writeData = (path, name, file, message) =>
     writeFile(path, b64(new TextEncoder().encode(file.head + "const " + name + " = " + JSON.stringify(file.data, null, 2) + ";\n")), message, file.sha);
 
-  // ---------- Claude (AI writer) ----------
+  // ---------- AI writer (Groq) ----------
   const POST_SCHEMA = { type: "object", additionalProperties: false,
     required: ["title", "category", "summary", "body", "ingredients", "steps"],
     properties: {
@@ -153,28 +153,44 @@
       body: { type: "string", description: "The story. Paragraphs separated by a blank line." },
       ingredients: { type: "array", items: { type: "string" }, description: "Recipes only; otherwise empty." },
       steps: { type: "array", items: { type: "string" }, description: "Recipes only; otherwise empty." } } };
-  async function claude(system, content, schema) {
-    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
-      headers: { "x-api-key": cfg.claudeKey, "anthropic-version": "2026-10-21", "content-type": "application/json",
-        "anthropic-beta": "server-side-fallback-2026-07-01", "anthropic-dangerous-direct-browser-access": "true" },
-      body: JSON.stringify({ model: "claude-opus-5-5", max_tokens: 12000, fallbacks: "default",
-        output_config: { format: { type: "json_schema", schema } }, system, messages: [{ role: "user", content }] }) });
+  // Groq (OpenAI-style API). Its model line-up changes often, so the first of these her key offers is used;
+  // the first group can see photos, the last is text only.
+  const GROQ = "https://api.groq.com/openai/v1";
+  const VISION_MODELS = ["meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct", "qwen/qwen3.8-27b", "meta-models/muse-spark-open"];
+  const TEXT_MODELS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"];
+  let groqModel = null;
+  async function groqCall(path, body) {
+    const r = await fetch(GROQ + path, { method: body ? "POST" : "GET", body: body && JSON.stringify(body),
+      headers: { Authorization: "Bearer " + cfg.groqKey, ...(body ? { "Content-Type": "application/json" } : {}) } });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(r.status === 401 ? "The Claude API key wasn't accepted. Check it under Connections." : "AI error " + r.status + (j.error?.message ? ": " + j.error.message : ""));
-    if (j.stop_reason === "refusal") throw new Error("The AI declined this one. Try rewording it.");
-    if (j.stop_reason === "max_tokens") throw new Error("The text came out too long. Try a shorter post.");
-    return JSON.parse((j.content || []).find(b => b.type === "text")?.text);
+    if (!r.ok) throw new Error(r.status === 401 ? "The Groq API key wasn't accepted. Check it under Connections." : "AI error " + r.status + (j.error?.message ? ": " + j.error.message : ""));
+    return j;
+  }
+  async function ai(system, text, schema, photo) {
+    if (!groqModel) {
+      const ids = new Set(((await groqCall("/models")).data || []).map(m => m.id));
+      const id = [...VISION_MODELS, ...TEXT_MODELS].find(m => ids.has(m));
+      if (!id) throw new Error("None of the AI models this console knows is offered by Groq right now.");
+      groqModel = { id, vision: VISION_MODELS.includes(id) };
+    }
+    const content = [{ type: "text", text: text + "\n\nReply with only a JSON object with exactly these keys: " + JSON.stringify(schema.properties) }];
+    if (photo && groqModel.vision) content.push({ type: "image_url", image_url: { url: "data:image/jpeg;base64," + photo } });
+    const c = (await groqCall("/chat/completions", { model: groqModel.id, max_completion_tokens: 6000, response_format: { type: "json_object" },
+      messages: [{ role: "system", content: system }, { role: "user", content }] })).choices?.[0];
+    if (c?.finish_reason === "length") throw new Error("The text came out too long. Try a shorter post.");
+    let out; try { out = JSON.parse(c.message.content); } catch { throw new Error("The AI's answer wasn't usable. Please try again."); }
+    for (const k of schema.required) if (out[k] === undefined) throw new Error(`The AI's answer was missing "${k}". Please try again.`);
+    for (const [k, v] of Object.entries(schema.properties)) if (v.type === "array" && !Array.isArray(out[k])) out[k] = [];
+    return out;
   }
   function aiWrite(brief, photo, name, series) {
-    const content = [];
-    if (photo) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: photo } });
-    content.push({ type: "text", text: (series ? `This post is part ${series.part || "?"} of my series "${series.name}". Series style: ${series.ai || series.intro || ""}\n\n` : "") + "My notes for the post:\n" + brief });
-    return claude(`You write blog posts for Arogyaveda, the blog of ${name}, a clinical nutrition student whose work spans nutrition, gut health, recipes and the mind (CBT, trauma-informed care). Write in her voice: first person, warm, calm and plain-spoken, grounded in evidence, with an Indian food context. Turn her notes (and photo, if given) into a finished post of about 350-600 words. Use only facts she gives or well-established nutrition science; never invent studies, numbers, quotes or personal stories. No cures, diagnoses or medical promises; where it matters, gently suggest seeing a doctor or dietitian. No hashtags, emojis or markdown headings in the body. For a recipe, put ingredients and steps in their own lists and keep the body to the story and tips.`, content, POST_SCHEMA);
+    const text = ((series ? `This post is part ${series.part || "?"} of my series "${series.name}". Series style: ${series.ai || series.intro || ""}\n\n` : "") + "My notes for the post:\n" + brief);
+    return ai(`You write blog posts for Arogyaveda, the blog of ${name}, a clinical nutrition student whose work spans nutrition, gut health, recipes and the mind (CBT, trauma-informed care). Write in her voice: first person, warm, calm and plain-spoken, grounded in evidence, with an Indian food context. Turn her notes (and photo, if given) into a finished post of about 350-600 words. Use only facts she gives or well-established nutrition science; never invent studies, numbers, quotes or personal stories. No cures, diagnoses or medical promises; where it matters, gently suggest seeing a doctor or dietitian. No hashtags, emojis or markdown headings in the body. For a recipe, put ingredients and steps in their own lists and keep the body to the story and tips.`, text, POST_SCHEMA, photo);
   }
   const TA_SCHEMA = { type: "object", additionalProperties: false, required: ["title", "summary", "body"],
     properties: { title: { type: "string" }, summary: { type: "string" }, body: { type: "string" } } };
-  const aiTamil = post => claude("Translate this blog post into natural, warm, everyday Tamil as spoken in Tamil Nadu, not stiff literary Tamil. Keep the meaning, tone and paragraph breaks (blank lines). Keep food names people say in Tamil (ragi = கேழ்வரகு, etc.); keep medical or scientific terms understandable, adding the English word in brackets where it helps. Translate only; add nothing.",
-    [{ type: "text", text: `Title: ${post.title}\n\nSummary: ${post.summary}\n\nBody:\n${post.body}` }], TA_SCHEMA);
+  const aiTamil = post => ai("Translate this blog post into natural, warm, everyday Tamil as spoken in Tamil Nadu, not stiff literary Tamil. Keep the meaning, tone and paragraph breaks (blank lines). Keep food names people say in Tamil (ragi = கேழ்வரகு, etc.); keep medical or scientific terms understandable, adding the English word in brackets where it helps. Translate only; add nothing.",
+    `Title: ${post.title}\n\nSummary: ${post.summary}\n\nBody:\n${post.body}`, TA_SCHEMA);
 
   // ---------- media ----------
   // Photos are resized to at most 1440 px and saved as JPEG: Instagram only accepts JPEG.
@@ -247,14 +263,14 @@
       <input id="repo" value="${esc(cfg.repo)}" autocomplete="off">
       <label>GitHub access token</label>
       <input id="token" type="password" value="${esc(cfg.token)}" autocomplete="off">
-      <label>Claude API key <small>optional, for the AI writer</small></label>
-      <input id="ckey" type="password" value="${esc(cfg.claudeKey)}" autocomplete="off">
+      <label>Groq API key <small>optional, for the AI writer · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get a free key</a></small></label>
+      <input id="ckey" type="password" value="${esc(cfg.groqKey)}" autocomplete="off">
       <p class="muted">Kept only in this browser, and you stay signed in. Use the console on your own device.</p>
       <div class="actions"><button class="btn" id="go">Open the console</button></div>
     </div>`;
     $("#go").onclick = async () => {
       cfg.repo = $("#repo").value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/$/, "");
-      cfg.token = $("#token").value.trim(); cfg.claudeKey = $("#ckey").value.trim();
+      cfg.token = $("#token").value.trim(); cfg.groqKey = $("#ckey").value.trim();
       if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo) || !cfg.token) return note("err", "Fill in the repository (owner/name) and the token.");
       $("#go").disabled = true; note("info", "Connecting…");
       try {
@@ -356,10 +372,10 @@
       <button class="btn small light" id="back">← All posts</button>
       <div class="card ai" style="margin-top:1rem">
         <h3>Write with AI</h3>
-        <p class="muted" style="margin:0">Jot down your notes, points or recipe. The AI drafts the post in your voice below; you can edit everything before saving.${cfg.claudeKey ? "" : " <b>Add your Claude API key under Connections to use this.</b>"}</p>
+        <p class="muted" style="margin:0">Jot down your notes, points or recipe. The AI drafts the post in your voice below; you can edit everything before saving.${cfg.groqKey ? "" : " <b>Add your Groq API key under Connections to use this (<a href='https://console.groq.com/keys' target='_blank' rel='noopener'>get a free key</a>).</b>"}</p>
         <label>Your notes</label>
         <textarea id="brief" placeholder="e.g. Why I soak ragi overnight: easier to digest, more iron absorbed, my mother's ragi dosa recipe…">${esc(brief)}</textarea>
-        <div class="actions"><button class="btn gold" id="ai" ${cfg.claudeKey ? "" : "disabled"}>✦ Write the post</button><span class="muted">If you add a photo below first, the AI looks at it too.</span></div>
+        <div class="actions"><button class="btn gold" id="ai" ${cfg.groqKey ? "" : "disabled"}>✦ Write the post</button><span class="muted">If you add a photo below first, the AI looks at it too.</span></div>
       </div>
       <div class="card">
         <h2>${isNew ? "New post" : "Edit post"}</h2>
@@ -394,7 +410,7 @@
       </div>
       <div class="card">
         <h2>தமிழ் version <small class="muted" style="font-family:Inter,sans-serif;font-size:.85rem">optional; readers can switch language on the story</small></h2>
-        <div class="actions" style="margin-top:0"><button class="btn gold small" id="tamil" ${cfg.claudeKey ? "" : "disabled"}>✦ Translate to Tamil</button><span class="muted">Translates the English above. Please read it through before publishing.</span></div>
+        <div class="actions" style="margin-top:0"><button class="btn gold small" id="tamil" ${cfg.groqKey ? "" : "disabled"}>✦ Translate to Tamil</button><span class="muted">Translates the English above. Please read it through before publishing.</span></div>
         <label>Tamil title</label><input id="taTitle" lang="ta" value="${esc(p.ta?.title)}">
         <label>Tamil summary</label><textarea id="taSummary" lang="ta" style="min-height:4rem">${esc(p.ta?.summary)}</textarea>
         <label>Tamil story</label><textarea id="taBody" lang="ta" class="tall">${esc(p.ta?.body)}</textarea>
@@ -764,7 +780,7 @@
           ${check(C.email, "Contact email", "settings")}${check(C.location, "Location", "settings")}
           ${check(so.instagram, "Instagram link", "settings")}${check(so.facebook, "Facebook link", "settings")}${check(so.youtube, "YouTube link", "settings")}
           ${check(sbConf(), "Newsletter and questions connected", "settings")}${check(sbConf() && cfg.sbRefresh, "Signed in to audience data", "subscribers")}
-          ${check(cfg.claudeKey, "AI writer key", "connections")}${check(S.booking, "Booking link (optional)", "settings")}
+          ${check(cfg.groqKey, "AI writer key", "connections")}${check(S.booking, "Booking link (optional)", "settings")}
         </ul></div>
       </div>
       <div class="card"><h2>Recent updates</h2><div id="runs" class="muted">Loading…</div>
@@ -792,7 +808,7 @@
       <div class="card"><h2>Keys in this browser</h2>
         <label>GitHub repository</label><input id="repo" value="${esc(cfg.repo)}">
         <label>GitHub access token</label><input id="token" type="password" value="${esc(cfg.token)}">
-        <label>Claude API key <small>for the AI writer</small></label><input id="ckey" type="password" value="${esc(cfg.claudeKey)}">
+        <label>Groq API key <small>for the AI writer · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get a free key</a></small></label><input id="ckey" type="password" value="${esc(cfg.groqKey)}">
         <div class="actions"><button class="btn" id="keep">Save</button><button class="btn danger" id="forget">Sign out and forget keys</button></div>
       </div>
       <div class="card"><h2>Social media accounts</h2>
@@ -800,7 +816,7 @@
         <a class="btn light" target="_blank" rel="noopener" href="https://github.com/${esc(cfg.repo)}/settings/secrets/actions">Open GitHub secrets</a>
       </div>`;
     $("#keep").onclick = async () => {
-      cfg.repo = $("#repo").value.trim(); cfg.token = $("#token").value.trim(); cfg.claudeKey = $("#ckey").value.trim();
+      cfg.repo = $("#repo").value.trim(); cfg.token = $("#token").value.trim(); cfg.groqKey = $("#ckey").value.trim();
       try { await loadSite(); saveCfg(); note("ok", "Saved."); } catch (e) { note("err", e.message); }
     };
     $("#forget").onclick = () => { localStorage.removeItem(KEY); sessionStorage.removeItem("arogyaveda-sb"); location.reload(); };
