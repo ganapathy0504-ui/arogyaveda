@@ -85,7 +85,7 @@ section { padding: 4.5rem 0; }
 .post .lead { font-family: var(--serif); font-size: 1.3rem; line-height: 1.6; color: var(--green); }
 .post .body p { font-size: 1.08rem; }
 /* a story with a photo: photo on the left (it stays in view while reading), text on the right; stacked on phones */
-@media (min-width: 900px) {
+@media (min-width: 760px) {
   .post.split { max-width: 1180px; }
   .post.split .split-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 3rem; align-items: start; }
   .post.split .split-media { position: sticky; top: 11.5rem; }  /* below the sticky menu bar */

@@ -158,12 +158,12 @@
       body: { type: "string", description: "The story. Paragraphs separated by a blank line." },
       ingredients: { type: "array", items: { type: "string" }, description: "Recipes only; otherwise empty." },
       steps: { type: "array", items: { type: "string" }, description: "Recipes only; otherwise empty." } } };
-  // Groq (OpenAI-style API). Its model line-up changes often, so the first of these her key offers is used;
-  // the first group can see photos, the last is text only.
+  // Groq (OpenAI-style API). Its model line-up and free-plan limits change often: the models her key offers are tried in
+  // this order (photo-capable ones first when there's a photo), moving on when Groq says one is over its limit.
   const GROQ = "https://api.groq.com/openai/v1";
-  const VISION_MODELS = ["meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct", "qwen/qwen3.8-27b", "meta-models/muse-spark-open"];
+  const VISION_MODELS = ["meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct", "meta-models/muse-spark-open", "qwen/qwen3.8-27b"];
   const TEXT_MODELS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"];
-  let groqModel = null;
+  let groqModels = null;   // the ids her key offers, best first; the last one that worked moves to the front
   async function groqCall(path, body) {
     const r = await asOwner(API + "/ai" + path, { method: body ? "POST" : "GET", body: body && JSON.stringify(body), headers: body ? { "Content-Type": "application/json" } : {} });
     if (!r) throw new Error(offline);
@@ -172,16 +172,25 @@
     return j;
   }
   async function ai(system, text, schema, photo) {
-    if (!groqModel) {
+    if (!groqModels) {
       const ids = new Set(((await groqCall("/models")).data || []).map(m => m.id));
-      const id = [...VISION_MODELS, ...TEXT_MODELS].find(m => ids.has(m));
-      if (!id) throw new Error("None of the AI models this console knows is offered by Groq right now.");
-      groqModel = { id, vision: VISION_MODELS.includes(id) };
+      groqModels = [...TEXT_MODELS, ...VISION_MODELS].filter(m => ids.has(m));
+      if (!groqModels.length) throw new Error("None of the AI models this console knows is offered by Groq right now.");
     }
-    const content = [{ type: "text", text: text + "\n\nReply with only a JSON object with exactly these keys: " + JSON.stringify(schema.properties) }];
-    if (photo && groqModel.vision) content.push({ type: "image_url", image_url: { url: "data:image/jpeg;base64," + photo } });
-    const c = (await groqCall("/chat/completions", { model: groqModel.id, max_completion_tokens: 6000, response_format: { type: "json_object" },
-      messages: [{ role: "system", content: system }, { role: "user", content }] })).choices?.[0];
+    const sees = m => VISION_MODELS.includes(m);
+    const order = photo ? [...groqModels.filter(sees), ...groqModels.filter(m => !sees(m))] : groqModels;
+    let c, last;
+    for (const id of order) {
+      const content = [{ type: "text", text: text + "\n\nReply with only a JSON object with exactly these keys: " + JSON.stringify(schema.properties) }];
+      if (photo && sees(id)) content.push({ type: "image_url", image_url: { url: "data:image/jpeg;base64," + photo } });
+      try {
+        c = (await groqCall("/chat/completions", { model: id, max_completion_tokens: 6000, response_format: { type: "json_object" },
+          messages: [{ role: "system", content: system }, { role: "user", content }] })).choices?.[0];
+        groqModels = [id, ...groqModels.filter(m => m !== id)];
+        break;
+      } catch (e) { last = e; if (!/^AI error /.test(e.message)) throw e; }   // a Groq-side refusal (limit, retired model): try the next
+    }
+    if (!c) throw new Error(/AI error 429/.test(last?.message) ? "Groq's free plan is busy or at its limit right now. Wait a minute and try again." : last?.message || "The AI didn't answer.");
     if (c?.finish_reason === "length") throw new Error("The text came out too long. Try a shorter post.");
     let out; try { out = JSON.parse(c.message.content); } catch { throw new Error("The AI's answer wasn't usable. Please try again."); }
     for (const k of schema.required) if (out[k] === undefined) throw new Error(`The AI's answer was missing "${k}". Please try again.`);
@@ -846,7 +855,7 @@
       const r = await asOwner(API + "/keys/groq", { method, body: body && JSON.stringify(body), headers: body ? { "Content-Type": "application/json" } : {} });
       if (!r) throw new Error(offline);
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.message || "Error " + r.status);
-      server = await (await asOwner(API + "/status")).json(); groqModel = null;
+      server = await (await asOwner(API + "/status")).json(); groqModels = null;
     };
     $("#gform").onsubmit = async e => {
       e.preventDefault(); const k = $("#gkey").value.trim(); if (!k) return note("err", "Paste the key first.");
