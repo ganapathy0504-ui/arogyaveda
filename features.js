@@ -134,6 +134,7 @@ function recipeCard(p) {
     ${meta.length ? `<ul class="recipe-meta">${meta.map(([k, v, u]) => `<li>${k} <b>${+v}${u}</b></li>`).join("")}</ul>` : ""}
     <h3>Ingredients</h3><ul>${p.ingredients.map(i => `<li>${esc(i)}</li>`).join("")}</ul>
     ${(p.steps || []).length ? `<h3>Method</h3><ol>${p.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
+    ${nutritionBox(p.nutrition)}
     <div class="recipe-actions"><button type="button" class="btn-pill light" data-print><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Print</button>
       <button type="button" class="btn-pill light" data-save="${esc(p.id)}" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><span>Save recipe</span></button></div></section>`;
 }
@@ -231,7 +232,7 @@ const PILLARS = [["nutrition", "Nutrition", "Everyday clinical nutrition for Ind
   ["mind", "Mind", "Stress, emotions and healing, gently explained."], ["recipes", "Recipes", "Traditional food, made nourishing and simple."]];
 function homeExtras() {
   const ser = seriesList().filter(s => inSeries(s.name).length);
-  return `<section class="pillars"><p class="promise">${esc(S.promise || "Food for the body, care for the mind.")}</p><div class="pillar-row">
+  return `${seasonStrip()}<section class="pillars"><p class="promise">${esc(S.promise || "Food for the body, care for the mind.")}</p><div class="pillar-row">
       ${PILLARS.map(([slug, name, line]) => `<a class="pillar" href="#/${slug}" style="--tint:${LOOK[name][0]}"><svg class="icon"><use href="#i-${LOOK[name][1]}"/></svg><b>${name}</b><span>${line}</span></a>`).join("")}
     </div></section>
     ${ser.length ? `<section><div class="section-head"><h2>Series</h2></div><div class="series-row">${ser.map(s => `<a class="series-card" href="#/series/${slugify(s.name)}"><span class="kicker">${inSeries(s.name).length} parts</span><h3>${esc(s.name)}</h3><p>${esc(s.intro || "")}</p></a>`).join("")}</div></section>` : ""}
@@ -644,7 +645,7 @@ const aiTools = () => Object.fromEntries((typeof AI_TOOLS === "undefined" ? [] :
 const LINK_TOOLS = {
   "meal-plan": { name: "7-day meal planner", icon: "recipe", group: "Food & nutrition", href: "#/meal-plan", blurb: "A week of simple Indian meals for how you eat, with her recipes. Save it as a PDF." },
   "journal-log": { name: "My food & symptom journal", icon: "gut", group: "Gut", href: "#/journal-log", blurb: "Note meals and symptoms; after two weeks it shows gentle patterns." } };
-const allTools = () => ({ ...TOOLS, ...LINK_TOOLS, ...aiTools() });
+const allTools = () => ({ ...TOOLS, ...(challengesOn() ? { reset: { name: "Reset challenges", icon: "heart", group: "Mind & sleep", href: "#/challenges", blurb: "7-day gut, sugar and sleep resets and 21 days of mindful eating, with streaks and a certificate." } } : {}), ...LINK_TOOLS, ...aiTools() });
 function toolsPage(id) {
   const all = allTools(), t = { ...TOOLS, ...aiTools() }[id];
   if (!t) return { title: "Tools · Arogyaveda", html: `<div class="wrap">${head("Free tools", "Tools", "Simple, private tools for everyday eating and wellbeing. Nothing you type leaves your device.")}
@@ -1174,11 +1175,17 @@ const ACCT = {
         <li>Your email address, so you can sign in${row ? ", and the name and membership details " + esc(herName()) + " added" : ""}.</li>
         ${row ? `<li>Plans she wrote for you, your progress entries and journal, your messages, and bookings made with this email.</li>` : `<li>Bookings or newsletter sign-ups made with this email, if any. Your journal stays on this device.</li>`}
         <li>Only you and ${esc(herName())} can read them.</li></ul>
+      ${row ? `<div class="ask rem"><h3>Reminder emails</h3><label class="switch"><input type="checkbox" role="switch" id="rem"${row.reminders !== false ? " checked" : ""}> A gentle email when I haven't logged anything for a few days</label><p class="news-msg" role="status"></p></div>` : ""}
       <form class="ask del-form"><h3>Delete my data</h3><p>This removes everything above, your newsletter subscription and your sign-in, and clears the journal on this device. It can't be undone.</p>
         <label>Type DELETE to confirm<input name="confirm" autocomplete="off" required></label>
         <div><button class="btn-pill danger" type="submit">Delete my data</button></div><p class="news-msg" role="status"></p></form>
       <p><button type="button" class="btn-pill light" id="signout">Sign out</button></p>`;
     el.querySelector("#signout").onclick = () => { signOut(); route(); };
+    const rem = el.querySelector("#rem");
+    if (rem) rem.onchange = async () => { const on = rem.checked, m = el.querySelector(".rem .news-msg"); rem.disabled = true; m.textContent = "Saving…";
+      try { await me("/rest/v1/rpc/set_reminders", "POST", { on_: on }); row.reminders = on; m.textContent = on ? "Reminder emails are on." : "Reminder emails are off."; }
+      catch { rem.checked = !on; m.textContent = "Sorry, that didn't save. Please try again."; }
+      rem.disabled = false; };
     const f = el.querySelector(".del-form"), msg = f.querySelector(".news-msg");
     f.onsubmit = async e => {
       e.preventDefault();
@@ -1251,5 +1258,315 @@ function bookingNav() {
   document.querySelectorAll(".book-link").forEach(e => e.hidden = false);
 }
 
+// ====================== round three: nutrition panel, thali check, seasons, challenges, story mode, install, testimonials ======================
+
+// ---------- nutrition per serving (an estimate she reviewed in the console) ----------
+const DAILY = { protein: ["Protein", 50, "g"], fibre: ["Fibre", 30, "g"], iron: ["Iron", 18, "mg"], calcium: ["Calcium", 1000, "mg"] };  // rough adult daily needs
+function nutritionBox(n) {
+  const v = k => n && n[k] !== null && n[k] !== "" && isFinite(n[k]) && +n[k] >= 0 ? Math.round(+n[k] * 10) / 10 : null;
+  if (!n || typeof n !== "object" || [...Object.keys(DAILY), "kcal", "carbs", "fat"].every(k => v(k) === null)) return "";
+  const plain = [["Energy", v("kcal"), "kcal"], ["Carbs", v("carbs"), "g"], ["Fat", v("fat"), "g"]].filter(x => x[1] !== null);
+  const bars = Object.entries(DAILY).filter(([k]) => v(k) !== null).map(([k, [name, need, u]]) => [name, v(k), u, Math.round(v(k) / need * 100)]);
+  return `<section class="nutri" aria-labelledby="nu-h"><h3 id="nu-h">Nutrition per ${esc(n.per || "serving")} <small>(estimate)</small></h3>
+    ${plain.length ? `<ul class="nutri-plain">${plain.map(([k, x, u]) => `<li>${k} <b>${x} ${u}</b></li>`).join("")}</ul>` : ""}
+    ${bars.length ? `<ul class="nutri-bars">${bars.map(([k, x, u, pc]) => `<li><span>${k} <b>${x} ${u}</b></span><span class="bar" role="img" aria-label="${pc}% of a day's needs"><i style="width:${Math.min(100, pc)}%"></i></span><small>${pc}%</small></li>`).join("")}</ul>
+      <p class="tool-note">% of a day's needs, roughly, for an adult (protein 50 g, fibre 30 g, iron 18 mg, calcium 1,000 mg). Values are approximate.</p>` : ""}</section>`;
+}
+
+// ---------- "What's in my thali?": a photo of the plate, checked by the server's AI ----------
+Object.assign(LINK_TOOLS, { "plate-check": { name: "What's in my thali?", icon: "recipe", group: "Food & nutrition", href: "#/plate-check", blurb: "Take a photo of your meal for a gentle balance check." } });
+// Made smaller on the device (longest side 1024 px, JPEG): base64 without the data: prefix, under 2 MB.
+function shrinkPhoto(file) {
+  return new Promise((ok, fail) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onerror = () => { URL.revokeObjectURL(url); fail("That file doesn't look like a photo. Please try another one."); };
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const s = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      let q = 0.8, d = c.toDataURL("image/jpeg", q);
+      while (d.length > 2.7e6 && q > 0.4) d = c.toDataURL("image/jpeg", q -= 0.2);
+      ok(d);
+    };
+    img.src = url;
+  });
+}
+const LEVEL = { low: "Low", ok: "About right", high: "High" };
+function plateCheckPage() {
+  return { title: "What's in my thali? · Arogyaveda", html: `<div class="wrap tool"><a class="back" href="#/tools">← All tools</a>${head("Free tool", "What's in my thali?", "Take a photo of your meal from above and get a gentle check of its balance.")}
+    <div class="pc-pick"><label class="btn-pill pc-file"><input type="file" accept="image/*" capture="environment" class="sr"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Take a photo</label>
+      <label class="btn-pill light pc-file"><input type="file" accept="image/*" class="sr">Choose a photo</label></div>
+    <p class="tool-note">Your photo is made smaller on your device and sent only to this site's server, which uses an AI service to look at it. It isn't added to the site. Please keep faces out of the shot.</p>
+    <div class="pc-shot"></div><p class="pc-msg" role="status" aria-live="polite"></p><div id="pc-out"></div>
+    <p class="pc-more"><a class="more" href="#/tools/plate">Build a balanced plate yourself</a>${bookable() ? ` · <a class="more" href="#/book">Book a consultation</a>` : ""}</p></div>`, after: plateCheckInit };
+}
+function plateCheckInit() {
+  const msg = page.querySelector(".pc-msg"), out = page.querySelector("#pc-out"), shot = page.querySelector(".pc-shot"), inputs = page.querySelectorAll(".pc-file input");
+  inputs.forEach(inp => inp.onchange = async () => {
+    const file = inp.files[0]; inp.value = ""; if (!file) return;
+    inputs.forEach(i => i.disabled = true); out.innerHTML = ""; msg.textContent = "Getting your photo ready…";
+    try {
+      const data = await shrinkPhoto(file);
+      shot.innerHTML = `<img src="${data}" alt="Your meal photo">`;
+      msg.textContent = "Looking at your plate… this can take a few seconds.";
+      const r = await fetch(API + "/platecheck", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: data.slice(data.indexOf(",") + 1) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.balance) throw r.status === 429 ? (j.message || "You've checked a few plates this hour. Please try again a little later.")
+        : r.status === 503 ? (j.message || "The thali check is resting just now. Please try again later.")
+        : r.status === 413 ? "That photo is too large. Please try another one." : "Sorry, the photo couldn't be checked just now. Please try again.";
+      const list = a => (Array.isArray(a) ? a : []).filter(x => typeof x === "string" && x.trim());
+      out.innerHTML = `<section class="result pc-res" aria-labelledby="pc-h"><h2 id="pc-h" tabindex="-1">Your plate</h2>
+        ${list(j.items).length ? `<ul class="pc-items">${list(j.items).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        <h3>Balance</h3><ul class="pc-meters">${[["protein", "Protein"], ["fibre", "Fibre"], ["vegetables", "Vegetables"], ["carbs", "Carbs"], ["fats", "Fats"]].map(([k, name]) => {
+          const lv = LEVEL[j.balance[k]] ? j.balance[k] : "";
+          return `<li class="lv-${lv || "none"}"><span>${name}</span><span class="pc-scale" aria-hidden="true"><i></i><i></i><i></i></span><b>${lv ? LEVEL[lv] : "Not sure"}</b></li>`; }).join("")}</ul>
+        ${list(j.good).length ? `<h3>What's good</h3><ul>${list(j.good).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        ${list(j.try).length ? `<h3>Try this</h3><ul>${list(j.try).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        ${j.note ? `<p>${esc(j.note)}</p>` : ""}
+        <p class="tool-note">${esc(j.disclaimer || "A rough guess from one photo, not medical advice. Portions and hidden ingredients are hard to see.")}</p></section>`;
+      msg.textContent = "Done. Your results are below."; out.querySelector("#pc-h").focus();
+    } catch (err) { msg.textContent = typeof err === "string" ? err : "Sorry, that didn't go through. Please check your connection."; }
+    inputs.forEach(i => i.disabled = false);
+  });
+}
+
+// ---------- seasonal home strip: a built-in calendar of Indian seasons and festivals (IST) ----------
+// [dates, title, text, tag words]. dates: "MM-DD" ranges repeat every year; festivals that move get "YYYY-MM-DD" ranges per year.
+// Ramadan and Onam dates are approximate (they follow the moon and the Malayalam calendar). The shortest matching range wins.
+const SEASONS = [
+  [[["01-10", "01-17"]], "Pongal & Makar Sankranti", "Harvest season: enjoy pongal, til and jaggery sweets, and fresh sugarcane, with a little extra moong dal and vegetables alongside.", "pongal sankranti millet rice jaggery sesame til harvest"],
+  [[["12-01", "02-28"]], "Winter immunity", "Warm soups, amla, ginger, turmeric and seasonal greens help you through the cold months.", "winter immunity immune cold soup amla ginger turmeric greens"],
+  [[["2026-02-12", "2026-02-16"], ["2027-03-03", "2027-03-07"]], "Maha Shivaratri fasting", "Fasting for Shivaratri? Fruit, milk, curd, makhana and sabudana with peanuts keep you going; sip water through the day.", "fasting fast vrat fruit milk makhana sabudana"],
+  [[["2026-02-18", "2026-03-21"], ["2027-02-08", "2027-03-11"]], "Eating well during Ramadan", "During Ramadan, a slow suhoor with protein and fibre, and an iftar that starts with dates and water, keep energy steady.", "ramadan fasting fast dates hydration water protein"],
+  [[["2026-03-01", "2026-03-05"], ["2027-03-19", "2027-03-23"]], "Holi", "Enjoy gujiya and thandai, then balance them with buttermilk, fruit and a simple dal-rice meal.", "holi sweet sugar festival buttermilk"],
+  [[["04-05", "04-07"]], "World Health Day", "7 April: one small habit, like a daily walk or an extra vegetable, is a good place to start.", "health habit walk vegetable"],
+  [[["04-12", "04-15"]], "Tamil New Year, Vishu & Baisakhi", "A new year: mango pachadi's six tastes are a lovely reminder to eat a little of everything.", "tamil puthandu vishu new year mango tradition"],
+  [[["04-01", "06-30"]], "Summer cooling foods", "Buttermilk, curd rice, tender coconut, cucumber, watermelon and sattu keep you cool and hydrated.", "summer heat cooling hydration water buttermilk curd coconut cucumber"],
+  [[["06-19", "06-21"]], "International Yoga Day", "21 June: gentle movement and slow breathing are good for the gut and the mind.", "yoga breathing breath stress calm mind"],
+  [[["07-01", "09-30"]], "Monsoon gut care", "Rainy days are hard on the gut: eat freshly cooked food, boil your water and lean on ginger, pepper and curd.", "monsoon rain gut digestion infection ginger probiotic curd"],
+  [[["2026-08-20", "2026-08-27"], ["2027-09-06", "2027-09-13"]], "Onam", "Sadya season: a banana-leaf feast full of vegetables, with payasam to finish. Enjoy every bit.", "onam sadya kerala banana vegetable coconut"],
+  [[["09-01", "09-07"]], "National Nutrition Week", "1 to 7 September: a week to look at your plate. Half vegetables and fruit is a simple goal.", "nutrition plate balanced protein fibre"],
+  [[["2026-09-11", "2026-09-15"], ["2027-09-01", "2027-09-05"]], "Ganesh Chaturthi", "Modak time! Steamed modaks with jaggery and coconut are lighter than fried sweets.", "ganesh modak sweet jaggery coconut festival"],
+  [[["2026-10-11", "2026-10-20"], ["2027-09-30", "2027-10-09"]], "Navratri fasting", "Fasting for Navratri? Kuttu, rajgira, samak rice, fruit, curd and makhana keep you nourished.", "navratri fasting fast vrat millet curd fruit makhana"],
+  [[["10-08", "10-10"]], "World Mental Health Day", "10 October: food and mood are linked. Be gentle with yourself, and reach out if you're struggling.", "mental health mind mood stress anxiety emotion"],
+  [[["10-14", "10-16"]], "World Food Day", "16 October: cook something traditional from your region and waste a little less.", "food tradition recipe millet"],
+  [[["10-01", "11-30"]], "Festive season", "Weeks of celebrations: enjoy the sweets, keep meals simple in between, and keep walking.", "festival sweet sugar balance"],
+  [[["2026-11-01", "2026-11-10"], ["2027-10-22", "2027-10-31"]], "Diwali, sweetly balanced", "Enjoy your favourite sweets in small portions, choose baked or roasted snacks, and keep up the dal and vegetables.", "diwali sweet sugar festival snack balance"],
+  [[["11-12", "11-14"]], "World Diabetes Day", "14 November: millets, dals, vegetables and regular walks help keep blood sugar steady.", "diabetes sugar glucose millet fibre"],
+  [[["12-20", "01-01"]], "Christmas & New Year", "Plum cake and celebrations: enjoy them, and start the new year with one small, kind food goal.", "christmas cake new year sweet goal habit"]];
+const mdSpan = (a, b) => { const d = (x, y) => Date.parse((x.length === 5 ? "2026-" + x : x) + "T00:00Z") - Date.parse((y.length === 5 ? "2026-" + y : y) + "T00:00Z"); const n = d(b, a); return n < 0 ? n + 365 * 864e5 : n; };
+const inSpan = (t, [a, b]) => a.length === 10 ? t >= a && t <= b : a <= b ? t.slice(5) >= a && t.slice(5) <= b : t.slice(5) >= a || t.slice(5) <= b;
+function seasonNow(t = todayIST()) {
+  const o = (S.season || {}).override;
+  if (o && o.title) return { title: o.title, text: o.text || "", tags: String(o.tag || o.tags || "") };
+  if ((S.season || {}).auto === false) return null;
+  const hits = SEASONS.flatMap(([dates, title, text, tags]) => dates.filter(r => inSpan(t, r)).map(r => ({ title, text, tags, span: mdSpan(...r) })));
+  return hits.sort((a, b) => a.span - b.span)[0] || null;
+}
+function seasonStrip() {
+  const s = seasonNow(); if (!s) return "";
+  const want = new Set(tokens(s.tags).map(stem));
+  const pick = want.size ? posts.map(p => [p, new Set([p.title, p.summary, p.category, ...(p.tags || [])].flatMap(tokens).map(stem))])
+    .map(([p, have]) => [p, [...want].filter(w => have.has(w)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]) : [];
+  return `<section class="season" aria-labelledby="ssn-h"><div><span class="kicker">In season</span><h2 id="ssn-h">${esc(s.title)}</h2>${s.text ? `<p>${esc(s.text)}</p>` : ""}</div>
+    ${pick.length ? `<div class="season-row">${pick.map(p => `<a href="#/post/${esc(p.id)}"><span class="kicker">${esc(p.category)}</span>${esc(p.title)}</a>`).join("")}</div>` : ""}</section>`;
+}
+
+// ---------- reset challenges with streaks (they extend the 7-day resets; progress stays on this device) ----------
+const challengesOn = () => S.challenges !== false;
+const MINDFUL = ["Before your first meal, take three slow breaths.", "Eat one meal without your phone or TV.", "Put your spoon or hand down between bites for one meal.",
+  "Before eating, rate your hunger from 1 to 10.", "Chew each bite of one meal 15 to 20 times.", "Sit down to eat everything today, snacks too, from a plate.",
+  "Notice the colours, smells and textures of one meal.", "Stop when you feel about 80% full, and notice how that feels.", "Drink a glass of water before a meal and see how your hunger changes.",
+  "Eat one meal with your other hand. It slows you down.", "Before a snack, ask: am I hungry, bored, tired or stressed?", "Take 20 minutes over one meal: use a timer.",
+  "Silently thank whoever grew, cooked or served your food today.", "Look back on the week: which meal felt best, and why?", "Eat one fruit slowly, noticing every taste.",
+  "When a craving comes, wait 10 minutes and breathe. Then decide.", "Share a meal with family or a friend and talk about the food.", "Notice how you feel an hour after lunch: light, heavy or sleepy?",
+  "Plan tomorrow's meals so you're not choosing in a rush.", "Cook or help cook one meal, and taste as you go.", "Write down three things that changed in how you eat over these three weeks."];
+const CHALLENGES = { gut: ["7-day gut reset", ...RESETS.gut.slice(1)], sugar: ["7-day sugar reset", ...RESETS.sugar.slice(1)], sleep: ["7-day sleep reset", ...RESETS.sleep.slice(1)],
+  mindful: ["21-day mindful eating", "Slow down and enjoy your food, one small practice a day.", MINDFUL] };
+const chLoad = k => { try { return { done: 0, streak: 0, best: 0, last: null, finished: null, ...JSON.parse(localStorage.getItem("av-challenge-" + k)) }; } catch { return { done: 0, streak: 0, best: 0, last: null, finished: null }; } };
+// Pure: one check-in on day t (IST). A missed day resets the streak; days done are kept.
+function chCheckIn(st, t, total) {
+  if (st.finished || st.last === t) return st;
+  const streak = st.last === addDay(t, -1) ? st.streak + 1 : 1, done = Math.min(total, st.done + 1);
+  return { ...st, done, streak, best: Math.max(st.best, streak), last: t, finished: done >= total ? t : null };
+}
+function challengesPage() {
+  return { title: "Reset challenges · Arogyaveda", html: `<div class="wrap tool"><a class="back" href="#/tools">← All tools</a>${head("Free tool", "Reset challenges", "One small task a day. Check in daily to build your streak; finish for a certificate. Saved on this device only.")}
+    <div class="reset-tabs" role="group" aria-label="Challenge">${Object.entries(CHALLENGES).map(([k, c]) => `<button type="button" data-ch="${k}">${c[0]}</button>`).join("")}</div>
+    <div id="ch"></div></div>`, after: challengesInit };
+}
+function challengesInit() {
+  const el = page.querySelector("#ch");
+  const show = (k, say) => {
+    const [name, intro, tasks] = CHALLENGES[k], st = chLoad(k), t = todayIST(), n = tasks.length;
+    pressOn(page, "data-ch", k); localStorage.setItem("av-challenge", k);
+    const missed = st.last && !st.finished && st.last < addDay(t, -1), today = st.last === t;
+    el.innerHTML = `<h2>${name}</h2><p>${intro}</p>
+      <div class="ch-stats"><p><b>${st.done}</b> of ${n} days done</p><p><b>${today || st.last === addDay(t, -1) || st.finished ? st.streak : 0}</b>-day streak</p><p>Best <b>${st.best}</b></p></div>
+      <div class="bar" role="img" aria-label="${st.done} of ${n} days done"><i style="width:${st.done / n * 100}%"></i></div>
+      <p class="ch-msg" role="status" tabindex="-1">${say || ""}</p>
+      ${missed ? `<p class="care">You missed a day, so your streak starts again. Your progress is kept: carry on with day ${st.done + 1}.</p>` : ""}
+      ${st.finished ? `<section class="result ch-cert" aria-labelledby="cert-h"><h3 id="cert-h" tabindex="-1">You did it!</h3><p>You finished the ${name} on ${shortDate(st.finished)}. Here's your certificate.</p>
+          <label class="cert-name">Your name for the certificate<input maxlength="40" autocomplete="name" value="${esc(localStorage.getItem("av-cert-name") || "")}"></label>
+          <canvas width="1200" height="850" role="img" aria-label="Certificate of completion"></canvas>
+          <div class="tool-actions"><button type="button" class="btn-pill" data-cert="dl">Download</button>${navigator.canShare ? `<button type="button" class="btn-pill light" data-cert="share">Share</button>` : ""}</div></section>`
+        : today ? `<div class="result ch-today"><p><b>Day ${st.done} done.</b> Lovely work. Come back tomorrow for day ${st.done + 1}.</p></div>`
+        : `<div class="result ch-today"><p class="kicker">Today · Day ${st.done + 1}</p><p class="ch-task">${tasks[st.done]}</p><button type="button" class="btn-pill" data-checkin>I did it today</button></div>`}
+      <ol class="days ch-days">${tasks.map((d, i) => `<li class="${i < st.done ? "done" : ""}"><b>Day ${i + 1}.</b> ${d}${i < st.done ? ` <span class="sr">(done)</span>` : ""}</li>`).join("")}</ol>
+      <div class="tool-actions"><button type="button" class="btn-pill light" data-print>Print this plan</button><button type="button" class="btn-pill light" data-restart>Start again</button></div>`;
+    const ci = el.querySelector("[data-checkin]");
+    if (ci) ci.onclick = () => { const nx = chCheckIn(chLoad(k), todayIST(), n); localStorage.setItem("av-challenge-" + k, JSON.stringify(nx));
+      show(k, nx.finished ? "Challenge complete!" : `Checked in. ${nx.streak}-day streak!`); el.querySelector(nx.finished ? "#cert-h" : ".ch-msg").focus(); };
+    el.querySelector("[data-restart]").onclick = () => { if (confirm(`Start the ${name} again from day 1?`)) { localStorage.removeItem("av-challenge-" + k); show(k, "Started again from day 1."); } };
+    if (st.finished) certInit(el.querySelector(".ch-cert"), name, st.finished);
+  };
+  page.querySelectorAll("[data-ch]").forEach(b => b.onclick = () => show(b.dataset.ch));
+  show(CHALLENGES[localStorage.getItem("av-challenge")] ? localStorage.getItem("av-challenge") : "gut");
+}
+function certInit(box, challenge, day) {
+  const cv = box.querySelector("canvas"), name = box.querySelector("input"), x = cv.getContext("2d"), logo = new Image();
+  const draw = () => {
+    const W = 1200, H = 850, who = name.value.trim() || "Your name";
+    x.fillStyle = "#faf8f4"; x.fillRect(0, 0, W, H);
+    x.strokeStyle = "#1f3d2f"; x.lineWidth = 14; x.strokeRect(28, 28, W - 56, H - 56);
+    x.strokeStyle = "#a8844f"; x.lineWidth = 2; x.strokeRect(54, 54, W - 108, H - 108);
+    if (logo.complete && logo.naturalWidth) x.drawImage(logo, W / 2 - 55, 90, 110, 110);
+    x.textAlign = "center"; x.fillStyle = "#1f3d2f";
+    x.font = "500 44px Fraunces, Georgia, serif"; x.fillText("Arogyaveda", W / 2, 250);
+    x.fillStyle = "#a8844f"; x.font = "600 22px Inter, system-ui, sans-serif"; x.fillText("CERTIFICATE OF COMPLETION", W / 2, 300);
+    x.fillStyle = "#1c1f1d"; let fs = 72; do x.font = `italic 400 ${fs}px Fraunces, Georgia, serif`; while (x.measureText(who).width > W - 220 && (fs -= 4) > 28);
+    x.fillText(who, W / 2, 420);
+    x.fillStyle = "#6a706b"; x.font = "400 30px Inter, system-ui, sans-serif"; x.fillText("completed the", W / 2, 490);
+    x.fillStyle = "#1f3d2f"; x.font = "500 46px Fraunces, Georgia, serif"; x.fillText(challenge, W / 2, 555);
+    x.fillStyle = "#6a706b"; x.font = "400 26px Inter, system-ui, sans-serif"; x.fillText("on " + dateOf(day + "T12:00:00+05:30"), W / 2, 610);
+    x.fillStyle = "#a8844f"; x.font = "italic 400 26px Fraunces, Georgia, serif"; x.fillText("Small steps, every day.", W / 2, 700);
+    x.fillStyle = "#6a706b"; x.font = "400 20px Inter, system-ui, sans-serif"; x.fillText("ganaverse.com/arogyaveda", W / 2, 750);
+    cv.setAttribute("aria-label", `Certificate: ${who} completed the ${challenge} on ${dateOf(day + "T12:00:00+05:30")}`);
+  };
+  const file = () => new Promise(ok => cv.toBlob(b => ok(new File([b], "arogyaveda-certificate.png", { type: "image/png" })), "image/png"));
+  logo.onload = draw; logo.src = "images/logo.png";
+  name.oninput = () => { localStorage.setItem("av-cert-name", name.value.trim()); draw(); };
+  document.fonts.ready.then(draw); draw();
+  box.querySelector('[data-cert="dl"]').onclick = async () => { const a = document.createElement("a"), u = URL.createObjectURL(await file()); a.href = u; a.download = "arogyaveda-certificate.png"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+  const sh = box.querySelector('[data-cert="share"]');
+  if (sh) sh.onclick = async () => { const f = await file(), data = { files: [f], title: "My Arogyaveda certificate", text: `I finished the ${challenge}!` };
+    if (navigator.canShare(data)) navigator.share(data).catch(() => {}); else navigator.share({ title: data.title, text: data.text, url: root }).catch(() => {}); };
+}
+
+// ---------- story mode: a full-screen, tap-through quick read made from the story ----------
+const quickBtn = p => `<button type="button" class="quick-btn" data-quick="${esc(p.id)}"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Quick read</button>`;
+const trimTo = (t, n = 300) => { t = t.trim(); if (t.length <= n) return t; const cut = t.slice(0, n), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  return end > n / 2 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "") + "…"; };
+function storySlides(p) {
+  const ing = (p.ingredients || []).length ? 1 : 0, paras = String(p._full || p.body || "").split(/\n\s*\n/).map(s => s.trim()).filter(Boolean), k = 5 - ing;
+  const pick = paras.length <= k ? paras : [...new Set(Array.from({ length: k }, (_, i) => Math.round(i * (paras.length - 1) / (k - 1))))].map(i => paras[i]);
+  const s = [`<div class="sm-cover">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.imageAlt || "")}" onerror="this.remove()">` : ""}<div><span class="kicker">${esc(p.category || "")}</span><h2>${esc(p.title)}</h2></div></div>`,
+    ...pick.map(t => `<p class="sm-text">${esc(trimTo(t))}</p>`)];
+  if (ing) s.push(`<div class="sm-list"><h2>Ingredients</h2><ul>${p.ingredients.slice(0, 12).map(i => `<li>${esc(i)}</li>`).join("")}</ul>${p.ingredients.length > 12 ? "<p>…and a few more in the full recipe.</p>" : ""}</div>`);
+  if (s.length < 3 && p.summary) s.splice(1, 0, `<p class="sm-text sm-lead">${esc(p.summary)}</p>`);
+  s.push(`<div class="sm-end"><h2>${esc(p.title)}</h2><a class="btn-pill" href="#/post/${esc(p.id)}">Read the full story</a>
+    ${p.id === "preview" ? "" : `<button type="button" class="btn-pill light" data-sm-share>Share</button>`}</div>`);
+  return s;
+}
+function storyMode(p, from) {
+  const slides = storySlides(p), d = document.createElement("dialog"), reduce = matchMedia("(prefers-reduced-motion: reduce)").matches; let at = 0;
+  d.className = "story-mode"; d.setAttribute("aria-label", "Quick read: " + p.title);
+  d.innerHTML = `<div class="sm-bars" aria-hidden="true">${slides.map(() => "<i></i>").join("")}</div>
+    <button type="button" class="sm-x" aria-label="Close quick read">×</button>
+    <div class="sm-slide"></div><p class="sr sm-pos" aria-live="polite"></p>
+    <div class="sm-nav"><button type="button" class="sm-prev" aria-label="Previous">‹</button><button type="button" class="sm-next" aria-label="Next">›</button></div>`;
+  document.body.append(d);
+  const go = i => { if (i >= slides.length) return shut(); at = Math.max(0, i);
+    d.querySelector(".sm-slide").innerHTML = slides[at]; d.querySelector(".sm-slide").classList.toggle("anim", !reduce);
+    d.querySelectorAll(".sm-bars i").forEach((b, j) => b.classList.toggle("on", j <= at));
+    d.querySelector(".sm-pos").textContent = `Slide ${at + 1} of ${slides.length}`; d.querySelector(".sm-prev").disabled = !at; };
+  d.querySelector(".sm-x").onclick = () => shut();
+  d.querySelector(".sm-prev").onclick = () => go(at - 1);
+  d.querySelector(".sm-next").onclick = () => go(at + 1);
+  d.addEventListener("keydown", e => { if (e.key === "ArrowRight") go(at + 1); else if (e.key === "ArrowLeft") go(at - 1); });
+  let x0 = null;
+  d.addEventListener("pointerdown", e => { x0 = e.clientX; });
+  d.addEventListener("pointerup", e => {
+    if (x0 === null || e.target.closest("a, button")) return x0 = null;
+    const dx = e.clientX - x0; x0 = null;
+    if (Math.abs(dx) > 50) return go(at + (dx < 0 ? 1 : -1));  // swipe
+    const r = d.getBoundingClientRect(); go(at + (e.clientX < r.left + r.width / 3 ? -1 : 1));  // tap: left third back, the rest forward
+  });
+  d.addEventListener("click", e => {
+    if (e.target.closest(".sm-end a")) shut();
+    if (e.target.closest("[data-sm-share]")) { const url = shareUrl(p);
+      navigator.share ? navigator.share({ title: p.title, url }).catch(() => {}) : navigator.clipboard.writeText(url).then(() => e.target.textContent = "Link copied!", () => prompt("Copy this link:", url)); }
+  });
+  const shut = () => { if (d.open) d.close(); if (!d.isConnected) return; d.remove(); document.body.classList.remove("sm-open"); if (from && from.isConnected) from.focus(); };
+  d.onclose = shut; d.addEventListener("cancel", e => { e.preventDefault(); shut(); });  // Escape
+  document.body.classList.add("sm-open"); d.showModal(); go(0); d.querySelector(".sm-next").focus();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-quick]"); if (!b) return;
+  const p = b.dataset.quick === "preview" ? previewPost() : posts.find(x => x.id === b.dataset.quick); if (p) storyMode(p, b);
+});
+// On phones, the home page starts with a row of quick reads, like stories.
+const quickStrip = () => posts.length ? `<section class="quick-strip" aria-label="Quick reads"><div class="qs-row">${posts.slice(0, 8).map(p => `<button type="button" data-quick="${esc(p.id)}">
+    <span class="qs-ring" style="--tint:${(LOOK[p.category] || LOOK.Nutrition)[0]}"><svg class="icon" aria-hidden="true"><use href="#i-${(LOOK[p.category] || LOOK.Nutrition)[1]}"/></svg>${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>
+    <span class="qs-t">${esc(p.title)}</span><span class="sr">: quick read</span></button>`).join("")}</div></section>` : "";
+
+// ---------- testimonials: approved ones on Book and About, and a form to send one ----------
+const testiOn = () => !!S.testimonials && !!dbConf();
+const stars = n => `<span class="stars" role="img" aria-label="${n} out of 5 stars">${"★".repeat(n)}<span aria-hidden="true">${"★".repeat(5 - n)}</span></span>`;
+const testiBox = () => testiOn() ? `<section class="testi wrap narrow" aria-labelledby="ts-h"><div class="section-head"><h2 id="ts-h">Kind words</h2></div>
+    <div class="ts-list" aria-live="polite"></div>
+    <form class="ask ts-form"><h3>Share your experience</h3>
+      <label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>
+      <fieldset class="ts-stars"><legend>Your rating</legend>${[1, 2, 3, 4, 5].map(i => `<label><input type="radio" name="rating" value="${i}" required class="sr"><span aria-hidden="true">★</span><span class="sr">${i} ${i === 1 ? "star" : "stars"}</span></label>`).join("")}</fieldset>
+      <label>Your experience<textarea name="body" required minlength="10" maxlength="1500" rows="5"></textarea></label>
+      <label class="ts-consent"><input type="checkbox" name="consent" required> You may show this on the site with my first name</label>
+      <p class="tool-note">It appears once ${esc(herName())} has read it. Please don't include private medical details.</p>
+      <div><button class="btn-pill" type="submit">Send</button></div><p class="news-msg" role="status"></p></form></section>` : "";
+async function testiInit() {
+  const box = page.querySelector(".testi"); if (!box) return;
+  const f = box.querySelector("form"), msg = f.querySelector(".news-msg"), list = box.querySelector(".ts-list");
+  f.querySelectorAll("[name=rating]").forEach(r => r.onchange = () => f.querySelectorAll(".ts-stars label").forEach((l, i) => l.classList.toggle("on", i < +r.value)));
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const name = f.name.value.trim(), body = f.body.value.trim(), rating = +(f.querySelector("[name=rating]:checked") || {}).value;
+    if (!name || body.length < 10 || body.length > 1500 || !(rating >= 1 && rating <= 5) || !f.consent.checked) return msg.textContent = "Please add your name, a rating, 10 to 1500 characters, and tick the consent box.";
+    f.querySelector("button[type=submit]").disabled = true; msg.textContent = "Sending…";
+    try { await db("/rest/v1/testimonials", { name: name.slice(0, 80), body, rating, consent: true });
+      f.outerHTML = `<div class="result ts-done" tabindex="-1"><h3>Thank you, ${esc(name.split(" ")[0])}!</h3><p>Your words mean a lot. They'll appear here once ${esc(herName())} has read them.</p></div>`;
+      box.querySelector(".ts-done").focus(); }
+    catch { f.querySelector("button[type=submit]").disabled = false; msg.textContent = "Sorry, that didn't send. Please try again later."; }
+  };
+  try {
+    const rows = await dbGet("/rest/v1/testimonials?approved=eq.true&select=id,name,body,rating,created_at&order=created_at.desc&limit=12");
+    list.innerHTML = rows.length ? `<ul class="ts-wall">${rows.map(t => `<li><blockquote>${paras(t.body)}</blockquote><p class="cm-by"><b>${esc(String(t.name).trim().split(/\s+/)[0])}</b>${+t.rating >= 1 && +t.rating <= 5 ? " " + stars(+t.rating) : ""}</p></li>`).join("")}</ul>`
+      : `<p class="muted-line">Be the first to share your experience.</p>`;
+  } catch { list.innerHTML = ""; }
+}
+
+// ---------- "Add Arogyaveda to your phone": once, not on the first visit ----------
+let installEvt = null;
+const visits = (() => { let n = +localStorage.getItem("av-visits") || 0; if (!sessionStorage.getItem("av-visit")) { sessionStorage.setItem("av-visit", 1); localStorage.setItem("av-visits", ++n); } return n; })();
+function installOffer() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (visits < 2 || localStorage.getItem("av-install") || window.top !== window || /^#\/preview/.test(location.hash) || document.querySelector(".install")
+    || matchMedia("(display-mode: standalone)").matches || navigator.standalone || !(installEvt || ios)) return;
+  localStorage.setItem("av-install", "shown");
+  document.body.insertAdjacentHTML("beforeend", `<aside class="install" aria-labelledby="inst-h"><img src="images/logo.png" alt="" width="44" height="44">
+    <div><b id="inst-h">Add Arogyaveda to your phone</b><p>${installEvt ? "Open it like an app, straight from your home screen." : `Tap <svg class="icon" aria-label="Share"><use href="#i-share"/></svg> Share, then <b>Add to Home Screen</b>.`}</p></div>
+    ${installEvt ? `<button type="button" class="btn-pill" data-inst>Add</button>` : ""}<button type="button" class="install-x" aria-label="Not now">×</button></aside>`);
+  const box = document.querySelector(".install"), add = box.querySelector("[data-inst]");
+  box.querySelector(".install-x").onclick = () => box.remove();
+  if (add) add.onclick = async () => { box.remove(); installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; };
+}
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; setTimeout(installOffer, 3000); });
+addEventListener("load", () => setTimeout(installOffer, 4000));
+
+Object.assign(EXTRA, { "plate-check": plateCheckPage, challenges: () => challengesOn() ? challengesPage() : null });
+// Old links to the 7-day resets open the challenges, which carry them on.
+EXTRA.tools = id => id === "reset" && challengesOn() ? challengesPage() : toolsPage(id);
+const bookPage = EXTRA.book;
+EXTRA.book = id => { const r = bookPage(id); return r && testiOn() ? { ...r, html: r.html + testiBox(), after: () => { if (r.after) r.after(); testiInit(); } } : r; };
+
 // Installable app: a small offline cache, so saved pages open without a connection.
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register(new URL("sw.js", document.baseURI)).catch(() => {});
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register(new URL("sw.js", document.baseURI)).catch(() => {});

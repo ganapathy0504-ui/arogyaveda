@@ -1,6 +1,7 @@
 # Sends the site's emails (all in the Arogyaveda style) through the ganaverse server (Resend), from arogyaveda@ganaverse.com:
 # - started from the admin console: a newsletter (one story to all subscribers) or a reply to a question
 # - every 3 hours: a welcome email to new subscribers
+# - every morning 7:30 India time: client nudges, appointment reminders and her summary of what's waiting
 # - Sundays 9am India time: the weekly digest of new stories (when it's switched on in Site settings > Newsletter)
 # Needs secret SUPABASE_SERVICE_KEY (see SETUP.md, "Newsletter"); without it the scheduled welcome run just skips.
 # The server checks GitHub's signed ID token (id-token: write below), so there's no mail key here.
@@ -10,10 +11,11 @@ on:
   schedule:
     - cron: "30 */3 * * *"
     - cron: "30 3 * * 0"  # Sunday 9:00 IST: weekly digest
+    - cron: "0 2 * * *"  # 7:30 IST: daily reminders and summary
   workflow_dispatch:
     inputs:
       kind:
-        description: "newsletter, reply, welcome or digest"
+        description: "newsletter, reply, welcome, digest or daily"
         required: true
         default: newsletter
       id:
@@ -42,7 +44,7 @@ jobs:
       - name: Send
         run: node tools/send_email.mjs
         env:
-          KIND: ${{ github.event.schedule == '30 3 * * 0' && 'digest' || github.event_name == 'schedule' && 'welcome' || inputs.kind }}
+          KIND: ${{ github.event.schedule == '30 3 * * 0' && 'digest' || github.event.schedule == '0 2 * * *' && 'daily' || github.event_name == 'schedule' && 'welcome' || inputs.kind }}
           ID: ${{ inputs.id }}
           FORCE: ${{ inputs.force }}
           REPO: ${{ github.repository }}

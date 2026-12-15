@@ -200,6 +200,16 @@
     .bub.me { margin-left: auto; background: #e4f1e8; border-color: #cfe3d5; } .bub small { display: block; color: var(--muted); font-size: .72rem; }
     .gclaim { border-top: 1px solid var(--rule); padding: .5rem 0; font-size: .88rem; overflow-wrap: anywhere; } .gclaim label.check { margin-top: .3rem; align-items: flex-start; }
     .inl { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; } .inl select { width: auto; }
+    /* round three: inbox, week plan, nutrition */
+    .ibx { border-bottom: 1px solid #efe6d6; } .ibx > summary { display: flex; gap: .6rem; align-items: flex-start; padding: .75rem .2rem; cursor: pointer; list-style: none; }
+    .ibx > summary::-webkit-details-marker { display: none; } .ibx[open] > summary { background: #faf5ec; }
+    .ibx-t { flex: 1; min-width: 0; overflow-wrap: anywhere; } .ibx-s { font-size: .88rem; color: #5c564d; }
+    .idot { width: .55rem; height: .55rem; border-radius: 50%; margin-top: .55rem; flex: none; } .idot.hot { background: var(--red); }
+    .ibx-b { padding: .2rem .2rem 1rem 2.4rem; } .ibx-b .qtext { margin-top: .2rem; }
+    .list-row.nut { grid-template-columns: minmax(0, 1fr) 6rem; } .nutl { font-size: .86rem; margin: .5rem 0 .15rem; overflow-wrap: anywhere; }
+    .nutg { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .5rem; } .nutg label { margin: 0; }
+    input[type=datetime-local] { min-width: 0; max-width: 100%; }
+    @media (max-width: 640px) { .ibx-b { padding-left: .2rem; } }
   </style>
 </head>
 <body>
@@ -208,6 +218,7 @@
   <span class="t">Arogya<i>veda</i> · Admin</span>
   <nav id="tabs" class="hidden">
     <button data-tab="dashboard">Dashboard</button>
+    <button data-tab="inbox">Inbox<b class="nbadge" id="ibadge" hidden></b></button>
     <button data-tab="posts">Posts</button>
     <button data-tab="calendar">Calendar</button>
     <button data-tab="settings">Site settings</button>
@@ -361,6 +372,46 @@
     te: ["తెలుగు", "Telugu", "natural, warm, everyday Telugu as spoken in Andhra Pradesh and Telangana, not stiff literary Telugu", "Keep food names people say in Telugu (ragi = రాగి, etc.)"] };
   const aiLang = (post, l) => ai(`Translate this blog post into ${LANGS[l][2]}. Keep the meaning, tone and paragraph breaks (blank lines). ${LANGS[l][3]}; keep medical or scientific terms understandable, adding the English word in brackets where it helps. Translate only; add nothing.`,
     `Title: ${post.title}\n\nSummary: ${post.summary}\n\nBody:\n${post.body}`, TA_SCHEMA);
+  const DISH_SCHEMA = { type: "object", required: ["title", "summary", "body", "ingredients", "steps", "servings", "prepMins", "cookMins", "imageAlt"], properties: {
+    title: { type: "string" }, summary: { type: "string", description: "One or two sentences for the story card." },
+    body: { type: "string", description: "A short story and tips around the dish, 200-400 words, paragraphs separated by a blank line; no ingredient list here." },
+    ingredients: { type: "array", items: { type: "string" }, description: "Each with its quantity, like '1 cup ragi flour' or '2 tsp oil'." },
+    steps: { type: "array", items: { type: "string" }, description: "The method, one short step each." },
+    servings: { type: "number" }, prepMins: { type: "number" }, cookMins: { type: "number" },
+    imageAlt: { type: "string", description: "One plain sentence describing the photo for readers who can't see it." } } };
+
+  // Voice to text, for the AI writer and session notes: live dictation (the browser's own speech recognition) or a
+  // recorded voice note (Whisper, through the server). add(text, lang) gets each piece of text.
+  function wireVoice(speak, file, langSel, info, add, doneText) {
+    let rec = null;
+    const put = t => { t = String(t).trim(); if (!t) return; if (!document.body.contains(speak)) return rec?.stop(); add(t, langSel.value); };
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { speak.disabled = true; speak.title = "This browser can't take dictation. Try Chrome, or upload a voice note."; }
+    speak.onclick = () => {
+      if (rec) return rec.stop();
+      const listening = "Listening… press Stop when you're done.";
+      rec = new SR(); rec.lang = langSel.value; rec.continuous = true; rec.interimResults = true;
+      rec.onresult = e => { let heard = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) put(r[0].transcript); else heard += r[0].transcript; }
+        info.textContent = heard ? "… " + heard : listening; };
+      rec.onerror = e => note("err", e.error === "not-allowed" ? "The microphone isn't allowed. Allow it from the browser's address bar and try again." : "Dictation stopped (" + e.error + ").");
+      rec.onend = () => { rec = null; speak.textContent = "🎤 Speak"; info.textContent = ""; };
+      rec.start(); speak.textContent = "⏹ Stop"; info.textContent = listening;
+    };
+    file.onchange = async e => {
+      const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+      if (f.size > 25 * 1048576) return note("err", "That recording is " + size(f.size) + ". Up to 25 MB fits: record a shorter note.");
+      info.textContent = "Turning your voice note into text…";
+      try {
+        const fd = new FormData(); fd.append("file", f, f.name || "voice-note"); fd.append("model", "whisper-large-v3"); fd.append("language", langSel.value === "ta-IN" ? "ta" : "en");
+        const r = await asOwner(API + "/ai/audio/transcriptions", { method: "POST", body: fd });   // multipart: the browser sets the Content-Type
+        if (!r) throw new Error(offline);
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.message || j.error?.message || "Transcription error " + r.status);
+        if (!String(j.text || "").trim()) throw new Error("No words were heard in that recording.");
+        put(j.text); info.textContent = ""; note("ok", doneText);
+      } catch (err) { info.textContent = ""; note("err", err.message); }
+    };
+  }
 
   // ---------- media ----------
   // Photos are resized to at most 1440 px and saved as JPEG at quality 0.82 (Instagram only accepts JPEG):
@@ -495,12 +546,13 @@
   function start() {
     const nav = document.getElementById("tabs"); nav.classList.remove("hidden");
     nav.querySelectorAll("button").forEach(b => b.onclick = () => show(b.dataset.tab));
-    show(tab); unread();
+    show(tab); unread(); inboxCount();
   }
+  // Marks a tab as the current one without drawing it (for screens opened from another tab).
+  const goTab = t => { tab = t; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t)); };
   function show(t) {
-    tab = t;
-    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
-    ({ dashboard, posts: postsList, calendar, settings: settingsForm, subscribers, people, mail: () => mail(), tools: toolsTab, connections })[t]();
+    goTab(t);
+    ({ dashboard, inbox, posts: postsList, calendar, settings: settingsForm, subscribers, people, mail: () => mail(), tools: toolsTab, connections })[t]();
     scrollTo(0, 0);
   }
 
@@ -597,7 +649,8 @@
           <div class="sec-h"><span class="sec-i gold">✦</span><div><h2>AI writer</h2><p class="muted">Jot down notes, points or a recipe (and add a photo if you like). The AI drafts the whole post in your voice; you can change everything before publishing.${server.ai ? "" : " <b>Add the Groq key in Connections to switch it on.</b>"}</p></div></div>
           <textarea id="brief" placeholder="e.g. Why I soak ragi overnight: easier to digest, more iron absorbed, my mother's ragi dosa recipe…">${esc(brief)}</textarea>
           <div class="inl" style="margin-top:.6rem"><select id="vLang" aria-label="Language you speak in"><option value="en-IN">English (India)</option><option value="ta-IN">தமிழ் Tamil</option></select>
-            <button class="btn small light" type="button" id="speak">🎤 Speak</button><label class="btn small light" for="vnote" style="margin:0">⬆ Upload a voice note</label><input id="vnote" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm" hidden></div>
+            <button class="btn small light" type="button" id="speak">🎤 Speak</button><label class="btn small light" for="vnote" style="margin:0">⬆ Upload a voice note</label><input id="vnote" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm" hidden>
+            <label class="btn small light" for="dishPic" style="margin:0" title="The AI drafts a recipe post from the photo; the photo becomes the post's photo">📷 From a photo of a dish</label><input id="dishPic" type="file" accept="image/*" hidden ${dis}></div>
           <div class="minfo" id="vInfo"></div>
           <div class="actions"><button class="btn gold" id="ai" ${dis}>✦ Write the post</button><span class="muted">Each box below also has its own ✦ AI button.</span></div>
         </div>
@@ -613,7 +666,8 @@
             </div>
             <div class="row"><div><label>Servings</label><input id="servings" type="number" min="1" max="99" value="${esc(p.servings || "")}"></div>
               <div><label>Prep minutes</label><input id="prepMins" type="number" min="0" max="999" value="${esc(p.prepMins || "")}"></div>
-              <div><label>Cook minutes</label><input id="cookMins" type="number" min="0" max="999" value="${esc(p.cookMins || "")}"></div></div></details>
+              <div><label>Cook minutes</label><input id="cookMins" type="number" min="0" max="999" value="${esc(p.cookMins || "")}"></div></div>
+            <div class="actions" style="margin-top:.8rem"><button class="btn small light" type="button" id="nutBtn">🧮 Estimate nutrition</button><span class="muted" id="nutNow">${p.nutrition ? `On the recipe card: ${esc(p.nutrition.kcal)} kcal per serving` : ""}</span></div><div id="nutOut"></div></details>
         </div>
         <div class="card ai">
           <div class="sec-h"><span class="sec-i gold">✦</span><div><h2>Check my post</h2><p class="muted">Spelling and grammar, readability, title ideas, and health claims that need a source. Only suggestions: nothing changes unless you press Apply or Use.</p></div></div>
@@ -708,8 +762,9 @@
     });
     if (isNew) $("#title").oninput = () => { if (!$("#pid").dataset.touched) $("#pid").value = slug($("#title").value); };
     if (isNew) $("#pid").oninput = () => { $("#pid").dataset.touched = 1; };
-    $("#photo").onchange = async e => {
-      const f = e.target.files[0]; if (!f) return;
+    $("#photo").onchange = e => setPhoto(e.target.files[0]);
+    const setPhoto = async f => {
+      if (!f) return;
       try {
         photo = await toJpeg(f);
         const ok = photo.ratio >= .8 && photo.ratio <= 1.91;
@@ -763,34 +818,55 @@
       b.disabled = false; b.textContent = label;
     });
     // Voice to post: live dictation (the browser's own speech recognition) or a recorded voice note, added to the notes.
-    let spokenTa = false, rec = null;
-    const addBrief = t => { const el = $("#brief"); if (!el) return rec?.stop(); t = t.trim(); if (!t) return;
-      el.value = (el.value.trim() ? el.value.trimEnd() + " " : "") + t; if ($("#vLang").value === "ta-IN") spokenTa = true; };
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { $("#speak").disabled = true; $("#speak").title = "This browser can't take dictation. Try Chrome, or upload a voice note."; }
-    $("#speak").onclick = () => {
-      if (rec) return rec.stop();
-      const listening = "Listening… press Stop when you're done.";
-      rec = new SR(); rec.lang = $("#vLang").value; rec.continuous = true; rec.interimResults = true;
-      rec.onresult = e => { let heard = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) addBrief(r[0].transcript); else heard += r[0].transcript; }
-        const v = $("#vInfo"); if (v) v.textContent = heard ? "… " + heard : listening; };
-      rec.onerror = e => note("err", e.error === "not-allowed" ? "The microphone isn't allowed. Allow it from the browser's address bar and try again." : "Dictation stopped (" + e.error + ").");
-      rec.onend = () => { rec = null; const s = $("#speak"), v = $("#vInfo"); if (s) s.textContent = "🎤 Speak"; if (v) v.textContent = ""; };
-      rec.start(); $("#speak").textContent = "⏹ Stop"; $("#vInfo").textContent = listening;
-    };
-    $("#vnote").onchange = async e => {
+    let spokenTa = false;
+    wireVoice($("#speak"), $("#vnote"), $("#vLang"), $("#vInfo"), (t, lang) => { const el = $("#brief");
+      el.value = (el.value.trim() ? el.value.trimEnd() + " " : "") + t; if (lang === "ta-IN") spokenTa = true; }, "Your voice note is in the notes box. Press ✦ Write the post when you're ready.");
+    // Photo to recipe: a photo-capable AI drafts the recipe post, and the photo becomes the post's photo.
+    $("#dishPic").onchange = async e => {
       const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-      if (f.size > 25 * 1048576) return note("err", "That recording is " + size(f.size) + ". Up to 25 MB fits: record a shorter note.");
-      const info = $("#vInfo"); info.textContent = "Turning your voice note into text…";
+      await setPhoto(f); if (!photo) return;
+      const lab = app.querySelector('label[for="dishPic"]'); lab.style.pointerEvents = "none"; lab.textContent = "✦ Looking at your dish… (about a minute)";
       try {
-        const fd = new FormData(); fd.append("file", f, f.name || "voice-note"); fd.append("model", "whisper-large-v3"); fd.append("language", $("#vLang").value === "ta-IN" ? "ta" : "en");
-        const r = await asOwner(API + "/ai/audio/transcriptions", { method: "POST", body: fd });   // multipart: the browser sets the Content-Type
-        if (!r) throw new Error(offline);
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.message || j.error?.message || "Transcription error " + r.status);
-        if (!String(j.text || "").trim()) throw new Error("No words were heard in that recording.");
-        addBrief(j.text); info.textContent = ""; note("ok", "Your voice note is in the notes box. Press ✦ Write the post when you're ready.");
-      } catch (err) { info.textContent = ""; note("err", err.message); }
+        const d = await ai(voice(site.settings.data.name) + " Now write a recipe post from the attached photo of a dish she cooked. Name the dish as Indian home cooks would. Quantities are your best estimate for the dish in the photo; she will check them. If there is no photo attached, or it isn't food, reply with an empty title.",
+          ($("#brief").value.trim() ? "Her notes:\n" + $("#brief").value.trim() : "She left no notes."), DISH_SCHEMA, photo.data);
+        if (!String(d.title).trim()) throw new Error("The AI couldn't see a dish in that photo (or no photo-reading AI model is available right now). The photo is set; write a few notes and press ✦ Write the post.");
+        $("#title").value = d.title; $("#category").value = "Recipes"; $("#summary").value = d.summary; $("#body").value = d.body;
+        $("#ingredients").value = d.ingredients.join("\n"); $("#steps").value = d.steps.join("\n");
+        for (const k of ["servings", "prepMins", "cookMins"]) { const v = Math.round(+d[k]); $("#" + k).value = v > 0 ? v : ""; }
+        if (d.imageAlt) $("#imageAlt").value = d.imageAlt;
+        $("details.recipe").open = true; if (isNew && !$("#pid").dataset.touched) $("#pid").value = slug(d.title);
+        p.ai = true; seoCheck(); note("ok", "Recipe drafted from your photo. Check the quantities and steps, then publish.");
+      } catch (err) { note("err", err.message); }
+      lab.style.pointerEvents = ""; lab.textContent = "📷 From a photo of a dish";
+    };
+    // Estimate nutrition: nutrition.js (loaded only now) reads each ingredient line; she checks the matches and grams.
+    $("#nutBtn").onclick = async () => {
+      const L = lines("#ingredients"); if (!L.length) return note("err", "Add the ingredients first (one per line).");
+      if (typeof parseIngredient !== "function") await new Promise(ok => { const s = document.createElement("script"); s.src = "nutrition.js?v=1"; s.onload = s.onerror = ok; document.head.append(s); });
+      if (typeof parseIngredient !== "function") return note("err", "The nutrition table couldn't be loaded. Reload the page and try again.");
+      const rows = L.map(parseIngredient), sv = Math.round(+$("#servings").value) || 0;
+      const F = [["kcal", "Energy (kcal)"], ["protein", "Protein (g)"], ["carbs", "Carbs (g)"], ["fat", "Fat (g)"], ["fibre", "Fibre (g)"], ["iron", "Iron (mg)"], ["calcium", "Calcium (mg)"]];
+      $("#nutOut").innerHTML = `<datalist id="nutKeys">${Object.keys(NUTRITION).map(k => `<option value="${esc(k)}">`).join("")}</datalist>
+        <p class="muted" style="margin:.8rem 0 0">Check each line: what it was counted as, and how many grams. Fix any that are wrong or empty.</p>
+        ${rows.map((r, i) => `<div class="nutl">${esc(r.line)}</div><div class="list-row nut"><input list="nutKeys" data-nk="${i}" value="${esc(r.key)}" placeholder="Not found: pick an ingredient" aria-label="Counted as"><input type="number" min="0" step="any" data-ng="${i}" value="${r.grams ?? ""}" placeholder="grams" aria-label="Grams"></div>`).join("")}
+        <div id="nutWarn"></div>
+        <label>Per serving <small>${sv ? "the recipe ÷ " + sv + " servings" : "add Servings above; this is the whole recipe as 1 serving"} · approximate, change any number</small></label>
+        <div class="nutg">${F.map(([k, l]) => `<label>${l}<input type="number" min="0" step="any" data-nt="${k}"></label>`).join("")}</div>
+        <div class="actions"><button class="btn small" type="button" id="nutUse">Use these</button>${p.nutrition ? `<button class="btn small danger" type="button" id="nutRm">Remove from the recipe</button>` : ""}</div>`;
+      const calc = () => {
+        const R = rows.map((r, i) => ({ key: NUTRITION[$(`[data-nk="${i}"]`).value.trim()] ? $(`[data-nk="${i}"]`).value.trim() : "", grams: parseFloat($(`[data-ng="${i}"]`).value) }));
+        const per = perServing(sumNutrition(R), sv); F.forEach(([k]) => $(`[data-nt="${k}"]`).value = per[k]);
+        const open = rows.filter((r, i) => !R[i].key || isNaN(R[i].grams) && NUTRITION[R[i].key].kcal > 0).map(r => r.line);
+        $("#nutWarn").innerHTML = open.length ? `<p class="msg info" style="margin:.6rem 0 0">Not counted yet: ${open.map(esc).join(" · ")}</p>` : "";
+      };
+      $("#nutOut").oninput = e => { if (e.target.matches("[data-nk], [data-ng]")) calc(); };
+      calc();
+      $("#nutUse").onclick = () => {
+        p.nutrition = { per: "serving", ...Object.fromEntries(F.map(([k]) => [k, Math.max(0, +$(`[data-nt="${k}"]`).value || 0)])) };
+        $("#nutNow").textContent = `On the recipe card: ${p.nutrition.kcal} kcal per serving (saved with the post)`; $("#nutOut").innerHTML = "";
+        note("ok", "Nutrition added. It shows on the recipe card as an estimate once you save the post.");
+      };
+      if ($("#nutRm")) $("#nutRm").onclick = () => { delete p.nutrition; $("#nutNow").textContent = "Removed (saved with the post)"; $("#nutOut").innerHTML = ""; };
     };
     $("#members").onchange = e => $("#memBox").hidden = !e.target.checked;
     if ($("#revPick")) $("#revPick").onchange = e => { const r = REV[e.target.value]; if (!r) return; $("#revName").value = r.name; $("#revCred").value = r.credential || ""; if (!$("#revOn").value) $("#revOn").value = today(); };
@@ -1032,7 +1108,7 @@
     }
     app.innerHTML = `<div id="msg" class="msg" hidden></div>
       <div class="phead"><div><h1>Calendar</h1><p class="muted">What's out, what's scheduled and what's still a draft. Tap a post to open it.</p></div>
-        <button class="btn gold" id="ideas" ${server.ai ? "" : "disabled"}>✦ Suggest ideas for this month</button></div>
+        <div class="actions" style="margin:0"><button class="btn light" id="wkBtn">🗓 Plan my week</button><button class="btn gold" id="ideas" ${server.ai ? "" : "disabled"}>✦ Suggest ideas for this month</button></div></div>
       <div class="card"><div class="cal-h"><button class="btn small light" id="prev" aria-label="Previous month">←</button><h2>${esc(name)}</h2><button class="btn small light" id="next" aria-label="Next month">→</button>
         <span class="chips" style="margin-left:auto"><span class="cal-p pub" style="width:auto">Published</span><span class="cal-p sched" style="width:auto">⏰ Scheduled</span><span class="cal-p draft" style="width:auto">✎ Draft</span></span></div>
         <div class="cal">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<div class="cal-w">${d}</div>`).join("")}${cells.join("")}</div>
@@ -1042,6 +1118,7 @@
     $("#prev").onclick = () => go(-1); $("#next").onclick = () => go(1);
     const open = (i, brief, date) => { document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "posts")); tab = "posts"; editor(i, brief); if (date) $("#date").value = date; scrollTo(0, 0); };
     app.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => open(+b.dataset.edit));
+    $("#wkBtn").onclick = () => { weekPlan($("#ideaOut")); $("#ideaOut").scrollIntoView({ behavior: "smooth" }); };
     $("#ideas").onclick = async () => {
       const b = $("#ideas"); b.disabled = true; b.textContent = "✦ Thinking…";
       try {
@@ -1049,6 +1126,7 @@
         const o = await ai(voice(site.settings.data.name) + " You plan her posting calendar.",
           `Suggest about 8 blog post ideas for ${name}, each on a fitting date in that month: Indian festivals and their foods, the season and weather in Tamil Nadu and India, and World Health Days (for example World Diabetes Day, World Mental Health Day) that fall in it. Only real dates you are sure of. Mix the sections: ${CATS.join(", ")}.${have.length ? " Already planned this month: " + have.join("; ") + "." : ""}`, IDEAS_SCHEMA);
         const ideas = o.ideas.filter(x => x?.title).sort((a, b) => String(a.date).localeCompare(b.date));
+        localStorage.setItem("av-ideas-" + calMonth, JSON.stringify(ideas));   // the weekly plan uses them
         $("#ideaOut").innerHTML = `<div class="card ai"><h3>Ideas for ${esc(name)}</h3>${ideas.map((x, i) => `<div class="chk"><div><span class="pmeta"><b>${esc(x.category || "")}</b> · ${esc(x.date || "")}</span><br><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why || "")}</span></div><button class="btn small gold" data-write="${i}">✦ Write this</button></div>`).join("")}</div>`;
         app.querySelectorAll("[data-write]").forEach(w => w.onclick = () => { const x = ideas[w.dataset.write];
           open(null, `Post idea: ${x.title}\nWhy now: ${x.why || ""}\nSection: ${x.category || ""}\n\nMy notes:\n`, /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date : ""); });
@@ -1083,7 +1161,8 @@
     const SECS = [["s-name", "👤", "Name and text"], ["s-about", "📖", "About page"], ["s-series", "📚", "Series"], ["s-sessions", "📅", "Sessions"],
       ["s-contact", "✉️", "Contact"], ["s-social", "🔗", "Social media"], ["s-news", "📰", "Newsletter"],
       ["s-lead", "🎁", "Free download"], ["s-consult", "🩺", "Consultations"], ["s-member", "⭐", "Membership"], ["s-wa", "🟢", "WhatsApp"],
-      ["s-chat", "💬", "Ask Arogyaveda"], ["s-checks", "✅", "Publishing checks"]];
+      ["s-chat", "💬", "Ask Arogyaveda"], ["s-checks", "✅", "Publishing checks"], ["s-extras", "🌱", "Season and extras"]];
+    const SE = S.season = S.season || {}; SE.override = SE.override || {};
     const sec = (i, sub) => { const [id, icon, title] = SECS[i]; return `<div class="sec-h" id="${id}"><span class="sec-i">${icon}</span><div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`; };
     const draw = () => {
       app.innerHTML = `<div id="msg" class="msg" hidden></div>
@@ -1139,7 +1218,9 @@
         <label>Heading</label><input data-k="newsletter.heading" value="${esc(N.heading)}">
         <label>Text</label><input data-k="newsletter.text" value="${esc(N.text)}">
         <label class="check"><input type="checkbox" id="digest" ${N.digest ? "checked" : ""}>Weekly digest email: every Sunday at 9 am, subscribers get the week's new stories</label>
-        <div class="actions" style="margin-top:.5rem"><button class="btn small light" id="sendDigest" type="button">✉ Send digest now</button></div>
+        <label class="check"><input type="checkbox" id="summaryOn" ${N.summary === false ? "" : "checked"}>Morning summary email: at 7:30 am, what's waiting for you (to your contact email)</label>
+        <div class="actions" style="margin-top:.5rem"><button class="btn small light" id="sendDigest" type="button">✉ Send digest now</button>
+          <button class="btn small light" id="runDaily" type="button" title="Client reminders, booking reminders and your morning summary">⏰ Run daily emails now</button></div>
         <details class="recipe"><summary>⚙️ Connection <small>set once (SETUP.md, "Newsletter")</small></summary>
         <div class="row">
           <div><label>Supabase project URL</label><input data-k="newsletter.supabaseUrl" value="${esc(N.supabaseUrl)}" placeholder="https://xxxx.supabase.co"></div>
@@ -1183,6 +1264,16 @@
         <div id="reviewers">${RV.map((x, i) => `<div class="list-row" style="grid-template-columns:1fr 1fr auto" data-i="${i}"><input value="${esc(x.name)}" placeholder="Dr A. Example" aria-label="Reviewer name"><input value="${esc(x.credential)}" placeholder="MD, Gastroenterology" aria-label="Credential"><button class="btn small danger" type="button" data-rm-rev title="Remove">✕</button></div>`).join("")}</div>
         <button class="btn small light" id="addRev" type="button">+ Add reviewer</button>
       </div>
+      <div class="card">${sec(13, "The seasonal banner on the home page, the reset challenges, and readers' testimonials.")}
+        <label class="check"><input type="checkbox" id="seasonOn" ${SE.auto !== false ? "checked" : ""}>Seasonal banner: picks the season or festival for today (India time) by itself</label>
+        <p class="muted" style="margin:.4rem 0 0">To show your own banner instead, fill these in; leave them empty to let the site choose.</p>
+        <div class="row"><div><label>Banner title</label><input data-k="season.override.title" value="${esc(SE.override.title)}" placeholder="Pongal, lighter"></div>
+          <div><label>Tag <small>a post tag to link to</small></label><input data-k="season.override.tag" value="${esc(SE.override.tag)}" placeholder="pongal"></div></div>
+        <label>Banner text</label><input data-k="season.override.text" value="${esc(SE.override.text)}" placeholder="Light, festive recipes for the harvest festival">
+        <label class="check"><input type="checkbox" id="chalOn" ${S.challenges === false ? "" : "checked"}>Reset challenges with streaks</label>
+        <label class="check"><input type="checkbox" id="testiOn" ${S.testimonials ? "checked" : ""}>Testimonials wall and the “Share your experience” form (on Book and About)</label>
+        <p class="muted" style="margin:.2rem 0 0">Testimonials show only after you approve them (Inbox or Audience).</p>
+      </div>
       </div></div>
       <div class="savebar"><span class="muted" id="status">Changes go live on the website a few minutes after saving.</span><button class="btn" id="save">Save settings</button></div>`;
       app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => scrollTo(0, $("#" + b.dataset.go).closest(".card").getBoundingClientRect().top + scrollY - 80));
@@ -1221,6 +1312,12 @@
         try { await sendEmail("digest", ""); note("ok", "The digest is on its way. It takes a few minutes; the Dashboard shows when it's sent."); } catch (err) { note("err", err.message); }
         e.target.disabled = false;
       };
+      $("#runDaily").onclick = async e => {
+        if (!confirm("Run today's emails now? Clients due a gentle nudge, tomorrow's booking reminders, and your morning summary.")) return;
+        e.target.disabled = true;
+        try { await sendEmail("daily", ""); note("ok", "The daily emails have started. They take a few minutes; the Dashboard shows when they're done."); } catch (err) { note("err", err.message); }
+        e.target.disabled = false;
+      };
       $("#save").onclick = save;
     };
     const collect = () => {
@@ -1235,6 +1332,7 @@
       A.focus = [...app.querySelectorAll("#focus [data-i]")].map(r => ({ label: r.querySelector("input").value.trim(), icon: r.querySelector("select").value })).filter(f => f.label);
       MEM.on = $("#memOn").checked; MEM.perks = [...app.querySelectorAll("#perks input")].map(x => x.value.trim()).filter(Boolean);
       CH.on = $("#chatOn").checked; if ($("#guardOn").checked) S.guardrail = true; else delete S.guardrail;
+      N.summary = $("#summaryOn").checked; SE.auto = $("#seasonOn").checked; S.challenges = $("#chalOn").checked; S.testimonials = $("#testiOn").checked;
       RV.splice(0, RV.length, ...[...app.querySelectorAll("#reviewers [data-i]")].map(r => { const [n, c] = r.querySelectorAll("input"); return { name: n.value.trim(), credential: c.value.trim() }; }).filter(x => x.name));
     };
     async function save() {
@@ -1257,6 +1355,7 @@
         const file = site.settings; file.data = structuredClone(S);   // empty new sections are left out (on a copy, so the form keeps working after an error)
         const D = file.data; if (!MEM.on && !MEM.title && !MEM.price && !MEM.payLink && !MEM.perks.length) delete D.membership;
         if (!WA.channel) delete D.whatsapp; if (!CH.on) delete D.chat; if (!RV.length) delete D.reviewers;
+        D.season.override = Object.fromEntries(Object.entries(D.season.override).filter(([, v]) => v)); if (!Object.keys(D.season.override).length) delete D.season.override; if (D.season.auto && !D.season.override) delete D.season;   // on is the site's default; "off" must be saved as auto: false
         await writeData("settings.js", "SETTINGS", file, "Update site settings");
         await loadSite(); settingsForm(); note("ok", "Saved. The website updates in a few minutes.");
       } catch (e) { $("#save").disabled = false; $("#status").textContent = ""; note("err", e.message); }
@@ -1293,6 +1392,16 @@
   // Tables from a newer database update answer 404 or 400 until she runs it: sbGet gives null then, and pages show NEED_DB.
   const sbGet = async q => { const x = await sbFetch(q); return x?.ok ? x.json() : null; };
   const NEED_DB = "Run the database update (Setup › Database) to switch this on.", needDb = `<p class="msg info" style="margin:.4rem 0 0">${NEED_DB}</p>`;
+  // A booking's confirmed time (India time): the client gets a reminder email the day before.
+  const slotHtml = b => `<div class="inl" style="margin-top:.6rem"><span class="muted">Confirmed time (India):</span><input type="datetime-local" data-slot="${esc(b.id)}" value="${b.slot ? istDate(b.slot) : ""}" aria-label="Confirmed time, India time" style="width:auto;flex:1 1 12rem">
+    <button class="btn small light" type="button" data-slotsave="${esc(b.id)}">Save time</button>${b.reminded ? `<span class="tag">Reminder sent</span>` : ""}</div>`;
+  const wireSlots = redraw => app.querySelectorAll("[data-slotsave]").forEach(b => b.onclick = async () => {
+    const v = app.querySelector(`[data-slot="${CSS.escape(b.dataset.slotsave)}"]`).value; if (!v) return note("err", "Pick the day and time first.");
+    b.disabled = true;
+    const r = await sbFetch("bookings?id=eq." + encodeURIComponent(b.dataset.slotsave), { method: "PATCH", body: JSON.stringify({ slot: v + ":00+05:30", status: "confirmed", reminded: false }) });
+    if (!r?.ok) { b.disabled = false; return note("err", r && [400, 404].includes(r.status) ? NEED_DB : "Couldn't save the time (error " + r?.status + ")."); }
+    await redraw(); note("ok", "Time saved and the booking is confirmed. They get a reminder email the day before.");
+  });
   const signInCard = (title, then) => {
     app.innerHTML = `<div class="card login"><h2>${title}</h2><div id="msg" class="msg" hidden></div>
       <p class="muted">Sign in once with the console's audience account (SETUP.md, "Newsletter"). You'll stay signed in on this device.</p>
@@ -1315,7 +1424,7 @@
     const opt = async q => { const x = await sbFetch(q); return x?.ok ? x.json() : null; };
     const [comments, bookings, visits, times, subSrc] = await Promise.all([opt("comments?select=*&order=created_at.desc"), opt("bookings?select=*&order=created_at.desc"),
       opt("visits?select=post,source,n"), opt("visit_times?select=dow,hour,n"), opt("subscribers?select=source")]);
-    const interests = await opt("subscribers?select=interests"), byInt = {};
+    const [interests, tms] = await Promise.all([opt("subscribers?select=interests"), opt("testimonials?select=*&order=created_at.desc")]), byInt = {};
     (interests || []).forEach(s => (s.interests?.length ? s.interests : ["Everything (no choice)"]).forEach(k => byInt[k] = (byInt[k] || 0) + 1));
     if (!r) return signInCard("Audience", subscribers);
     const list = r.ok ? await r.json() : [], qs = rq?.ok ? await rq.json() : [], stats = rs?.ok ? await rs.json() : [];
@@ -1337,7 +1446,10 @@
     const BST = ["new", "confirmed", "done", "cancelled"];
     const bCard = b => `<div class="qcard${b.status === "cancelled" || b.status === "done" ? " done" : ""}" data-bst="${esc(b.status || "new")}"><div class="qhead"><span class="mav" style="background:#a8844f">${esc((b.name || "?")[0].toUpperCase())}</span><div><b>${esc(b.name || "Someone")}</b>${b.service ? " · " + esc(b.service) : ""}<br><span class="muted">${esc(when(b.created_at))}${b.preferred ? " · prefers " + esc(b.preferred) : ""}</span></div><span class="tag ${(b.status || "new") === "new" ? "warn" : ""}">${esc(b.status || "new")}</span></div>
         <p class="qtext">${b.email ? `<a href="mailto:${esc(b.email)}?subject=${encodeURIComponent("Your Arogyaveda consultation")}">✉ ${esc(b.email)}</a>` : ""}${b.phone ? ` · <a href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}">${esc(b.phone)}</a>` : ""}${b.message ? "\n" + esc(b.message) : ""}</p>
-        <div class="qact">${BST.map(s => `<button class="chip${s === (b.status || "new") ? " on" : ""}" data-bset="${esc(b.id)}" data-v="${s}">${s}</button>`).join("")}<button class="btn small danger" data-bdel="${esc(b.id)}" title="Delete">🗑</button></div></div>`;
+        <div class="qact">${BST.map(s => `<button class="chip${s === (b.status || "new") ? " on" : ""}" data-bset="${esc(b.id)}" data-v="${s}">${s}</button>`).join("")}<button class="btn small danger" data-bdel="${esc(b.id)}" title="Delete">🗑</button></div>${slotHtml(b)}</div>`;
+    const tCard = t => `<div class="qcard"><div class="qhead"><span class="mav" style="background:#a8844f">${esc((t.name || "?")[0].toUpperCase())}</span><div><b>${esc(t.name)}</b>${t.rating >= 1 && t.rating <= 5 ? ` · <span title="${esc(t.rating)} of 5">${"★".repeat(t.rating)}${"☆".repeat(5 - t.rating)}</span>` : ""}<br><span class="muted">${esc(when(t.created_at))}</span></div>
+        <span class="tag ${t.approved ? "" : "warn"}">${t.approved ? "on the site" : "waiting"}</span></div><p class="qtext">${esc(t.body)}</p>
+        <div class="qact">${t.approved ? "" : `<button class="btn small" data-tapp="${esc(t.id)}">✓ Approve</button>`}<button class="btn small danger" data-tdel="${esc(t.id)}" title="Delete">🗑</button></div></div>`;
     const grid = Array.from({ length: 7 }, () => Array(24).fill(0)); (times || []).forEach(x => { if (grid[x.dow] && x.hour >= 0 && x.hour < 24) grid[x.dow][x.hour] += x.n; });
     const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], hmax = Math.max(0, ...grid.flat());
     let best = [0, 0]; grid.forEach((row, d) => row.forEach((n, h) => { if (n > grid[best[0]][best[1]]) best = [d, h]; }));
@@ -1364,6 +1476,9 @@
         </div>
         <div class="card"><div class="sec-h"><span class="sec-i">🩺</span><div><h2>Bookings</h2><p class="muted">Consultation requests from the booking page. Reply by email, then mark them.</p></div></div>
           ${!bookings ? need : bookings.length ? `<div class="chips">${["all", ...BST].map(s => `<button class="chip${s === "all" ? " on" : ""}" data-bf="${s}">${s} (${s === "all" ? bookings.length : bookings.filter(b => (b.status || "new") === s).length})</button>`).join("")}</div>${bookings.map(bCard).join("")}` : `<p class="muted">No bookings yet.</p>`}
+        </div>
+        <div class="card"><div class="sec-h"><span class="sec-i">⭐</span><div><h2>Testimonials</h2><p class="muted">Sent by readers and clients with their consent. They show on the site only after you approve them${site.settings.data.testimonials ? "" : " (and once the wall is on in Site settings › Season and extras)"}.</p></div></div>
+          ${!tms ? need : tms.length ? [...tms.filter(t => !t.approved), ...tms.filter(t => t.approved)].map(tCard).join("") : `<p class="muted">No testimonials yet.</p>`}
         </div></div>
         <div>
         <div class="card"><div class="sec-h"><span class="sec-i">📈</span><div><h2>Most-read stories</h2><p class="muted">Counted once per reader visit; no personal data.</p></div></div>
@@ -1422,6 +1537,9 @@
     });
     app.querySelectorAll("[data-bset]").forEach(b => b.onclick = () => patch("bookings", b.dataset.bset, { status: b.dataset.v }));
     app.querySelectorAll("[data-bdel]").forEach(b => b.onclick = () => confirm("Delete this booking? This can't be undone.") && patch("bookings", b.dataset.bdel));
+    app.querySelectorAll("[data-tapp]").forEach(b => b.onclick = () => { b.disabled = true; patch("testimonials", b.dataset.tapp, { approved: true }); });
+    app.querySelectorAll("[data-tdel]").forEach(b => b.onclick = () => confirm("Delete this testimonial? This can't be undone.") && patch("testimonials", b.dataset.tdel));
+    wireSlots(subscribers);
     app.querySelectorAll("[data-bf]").forEach(b => b.onclick = () => { app.querySelectorAll("[data-bf]").forEach(x => x.classList.toggle("on", x === b)); app.querySelectorAll("[data-bst]").forEach(c => c.hidden = b.dataset.bf !== "all" && c.dataset.bst !== b.dataset.bf); });
     $("#csv").onclick = () => {
       const csv = "email,joined\n" + list.map(s => `"${s.email.replace(/"/g, '""')}",${s.created_at}`).join("\n");
@@ -1465,6 +1583,7 @@
         <p style="margin:.3rem 0 1rem;color:#c9d6cd">Everything about Arogyaveda, in one place.</p>
         <div class="actions" style="margin:0"><button class="btn gold" data-act="new">+ New post</button><button class="btn light" data-act="ai">✦ Write with AI</button><a class="btn light" href="./" target="_blank">View site</a></div>
       </div>
+      <div id="week"></div>
       <div class="row">
         <div class="card"><div class="stat">${P.length}</div><span class="muted">stories on the site</span></div>
         <div class="card"><div class="stat">${sharedCount}</div><span class="muted">shared to social media</span></div>
@@ -1488,6 +1607,7 @@
     app.querySelector('[data-act="new"]').onclick = () => { show("posts"); editor(null); };
     app.querySelector('[data-act="ai"]').onclick = () => { show("posts"); editor(null); $("#brief").focus(); };
     runsHtml(5).then(h => { const el = $("#runs"); if (el) el.innerHTML = h; });
+    weekPlan($("#week"));
     const fill = (id, v) => { const el = $("#" + id); if (el) el.textContent = v; };
     if (!sbConf() || !cfg.sbRefresh && !sbToken) { fill("dSubs", "–"); fill("dQs", "–"); fill("dViews", "–"); const q = $("#dQlist"); if (q) q.innerHTML = sbConf() ? `<a href="#" id="dSign">Sign in to see questions and numbers</a>` : "Not connected yet (SETUP.md, Newsletter)."; const d = $("#dSign"); if (d) d.onclick = e => { e.preventDefault(); show("subscribers"); }; return refreshCard({}); }
     const [rs, rq, rv] = await Promise.all([sbFetch("subscribers?select=id"), sbFetch("questions?select=id,name,question,answered,created_at&order=created_at.desc&limit=20"), sbFetch("post_stats?select=post,kind,n&kind=eq.view")]);
@@ -1498,6 +1618,71 @@
     const ql = $("#dQlist");
     if (ql) ql.innerHTML = open.length ? open.slice(0, 3).map(q => `<p style="margin:.2rem 0 .8rem"><b>${esc(q.name || "Someone")}:</b> ${esc(q.question.slice(0, 140))}${q.question.length > 140 ? "…" : ""}</p>`).join("") + `<a href="#" id="dAll">Answer questions →</a>` : "No questions waiting.";
     const all = $("#dAll"); if (all) all.onclick = e => { e.preventDefault(); show("subscribers"); };
+  }
+
+  // ----- Weekly autopilot: three posts for the next 7 days (dashboard and Calendar) -----
+  // The AI looks at the month's calendar ideas, readers' open questions, sections not posted lately and when readers visit.
+  // The plan is kept in this browser for the week, so the dashboard doesn't call the AI every time it opens.
+  const WEEK_SCHEMA = { type: "object", required: ["posts"], properties: { posts: { type: "array", description: "Exactly 3 posts, on 3 different days of the next 7 days.", items: { type: "object", properties: {
+    title: { type: "string" }, category: { type: "string", enum: CATS },
+    brief: { type: "string", description: "Notes for the AI writer: the angle and 3-5 key points (and the dish, for a recipe), 50-120 words." },
+    day: { type: "string", description: "YYYY-MM-DD, one of the days listed" }, istTime: { type: "string", description: "HH:MM, 24-hour India time" },
+    why: { type: "string", description: "One sentence: why this post this week (the idea, question or gap it comes from)." } } } } } };
+  const DAYS_ = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const addDays = (ymd, n) => { const d = new Date(ymd + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const weekOf = ymd => addDays(ymd, -((new Date(ymd + "T00:00:00Z").getUTCDay() + 6) % 7));   // that week's Monday
+  async function weekPlan(el, force) {
+    if (!el) return;
+    const KEY_ = "av-week", P = site.posts.data;
+    const head = `<div class="sec-h"><span class="sec-i gold">🗓</span><div><h2>This week</h2><p class="muted">Three posts for the next 7 days. “Write it” drafts the post and sets its time; you read it through and press Schedule.</p></div></div>`;
+    const fmt = s => new Date(s.day + "T" + s.istTime + ":00+05:30").toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+    const draw = c => {
+      el.innerHTML = `<div class="card ai">${head}${c.posts.map((s, i) => `<div class="chk"><div><span class="pmeta"><b>${esc(s.category)}</b> · ${esc(fmt(s))}</span><br><b>${esc(s.title)}</b><br><span class="muted">${esc(s.why)}</span></div>
+        <button class="btn small gold" type="button" data-wk="${i}" ${server.ai ? "" : "disabled"}>✦ Write it</button></div>`).join("")}
+        <div class="actions" style="margin-top:.6rem"><button class="btn small light" type="button" data-wkref ${server.ai ? "" : "disabled"}>⟳ Refresh</button><span class="muted">Planned ${esc(shortDate(c.t))}</span></div></div>`;
+      el.querySelectorAll("[data-wk]").forEach(b => b.onclick = () => writeIt(c.posts[b.dataset.wk]));
+      el.querySelector("[data-wkref]").onclick = () => weekPlan(el, true);
+    };
+    let c = JSON.parse(localStorage.getItem(KEY_) || "null");
+    if (c && c.week === weekOf(today()) && !force) return draw(c);
+    if (!server.ai) return el.innerHTML = `<div class="card ai">${head}<p class="muted" style="margin:0">Add the Groq key in Connections to get a plan for the week.</p></div>`;
+    el.innerHTML = `<div class="card ai">${head}<p class="muted" style="margin:0">✦ Planning your week…</p></div>`;
+    try {
+      const t0 = today(), next = Array.from({ length: 7 }, (_, i) => addDays(t0, i + 1));
+      const ideas = [t0.slice(0, 7), next[6].slice(0, 7)].flatMap(m => JSON.parse(localStorage.getItem("av-ideas-" + m) || "[]")).filter(x => !x.date || x.date > t0);
+      const signed = sbConf() && (sbToken || cfg.sbRefresh);
+      const [qs, times] = signed ? await Promise.all([sbGet("questions?select=question&answered=eq.false&order=created_at.desc&limit=8").catch(() => null), sbGet("visit_times?select=dow,hour,n").catch(() => null)]) : [];
+      const best = (times || []).sort((a, b) => b.n - a.n).slice(0, 3).map(x => `${DAYS_[x.dow]} ${String(x.hour).padStart(2, "0")}:00`);
+      const lastBy = Object.fromEntries(CATS.map(k => [k, P.filter(p => p.category === k && !p.draft).map(p => (p.publishAt || p.date || "").slice(0, 10)).sort().pop() || "never"]));
+      const planned = P.filter(p => status(p) === "sched" || p.draft).map(p => p.title).slice(0, 12);
+      const o = await ai(voice(site.settings.data.name) + " You plan her posting week.",
+        `Today is ${DAYS_[new Date(t0 + "T00:00:00Z").getUTCDay()]} ${t0} (India). Suggest exactly 3 blog posts for the next 7 days: ${next.map(d => DAYS_[new Date(d + "T00:00:00Z").getUTCDay()].slice(0, 3) + " " + d).join(", ")}.` +
+        `\n\nCalendar ideas for these weeks: ${ideas.length ? ideas.map(x => `${x.date || ""} ${x.title} (${x.category || ""}: ${x.why || ""})`).join("; ") : "none yet"}.` +
+        `\nReaders' unanswered questions: ${qs?.length ? qs.map(q => q.question).join(" | ") : "none"}.` +
+        `\nLast post in each section: ${Object.entries(lastBy).map(([k, d]) => k + " " + d).join(", ")}. Prefer sections not posted lately, and mix them.` +
+        `\nAlready scheduled or drafted (don't repeat): ${planned.join("; ") || "nothing"}.` +
+        `\nPosting time: ${best.length ? "readers visit most at " + best.join(", ") + " (India time); pick days and times that match these, about 30 minutes before a busy hour" : "19:30 India time"}.`, WEEK_SCHEMA);
+      const ok = (o.posts || []).filter(s => s?.title).slice(0, 3);
+      if (!ok.length) throw new Error("The AI didn't suggest any posts. Try Refresh.");
+      const used = new Set();
+      ok.forEach((s, i) => {
+        if (!next.includes(s.day) || used.has(s.day)) s.day = next.find((d, j) => j >= i * 2 && !used.has(d)) || next[i]; used.add(s.day);
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.istTime || "")) s.istTime = "19:30";
+        if (!CATS.includes(s.category)) s.category = CATS[0];
+        s.brief = String(s.brief || ""); s.why = String(s.why || "");
+      });
+      c = { week: weekOf(t0), t: new Date().toISOString(), posts: ok.sort((a, b) => (a.day + a.istTime).localeCompare(b.day + b.istTime)) };
+      localStorage.setItem(KEY_, JSON.stringify(c)); draw(c);
+    } catch (e) {
+      el.innerHTML = `<div class="card ai">${head}<div class="msg err">${esc(e.message)}</div><button class="btn small light" type="button" data-wkref>Try again</button></div>`;
+      el.querySelector("[data-wkref]").onclick = () => weekPlan(el, true);
+    }
+  }
+  // Opens the editor with the suggestion as notes and its time as "Publish on", then runs the AI writer.
+  function writeIt(s) {
+    goTab("posts"); editor(null, `Post idea: ${s.title}\nSection: ${s.category}\nWhy this week: ${s.why}\n\n${s.brief}`);
+    $("#pubAt").value = s.day + "T" + s.istTime; $("#pubAt").dispatchEvent(new Event("input"));
+    scrollTo(0, 0); if (server.ai) $("#ai").click();
   }
 
   // ----- Multiply: one story into posts for other places -----
@@ -1663,6 +1848,12 @@
         <p class="muted">${esc(m.email)} · ${memberKinds(m).join(", ") || "added"}${m.member_until ? " · member until " + esc(m.member_until) : ""}</p></div><button class="btn light" id="pedit">Edit details</button></div>
       <div id="pform"></div>
       <div class="aud"><div>
+        <div class="card ai"><div class="sec-h"><span class="sec-i gold">🎙</span><div><h2>Session notes</h2><p class="muted">After a session, speak or upload a voice note, or type. The AI tidies it into notes, plan changes and a follow-up message. Nothing is saved until you press a button.</p></div></div>
+          ${!N || !PL || !MS ? needDb : `<div class="inl"><select id="snLang" aria-label="Language you speak in"><option value="en-IN">English (India)</option><option value="ta-IN">தமிழ் Tamil</option></select>
+            <button class="btn small light" type="button" id="snSpeak">🎤 Speak</button><label class="btn small light" for="snFile" style="margin:0">⬆ Upload a voice note</label><input id="snFile" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm" hidden></div>
+            <div class="minfo" id="snInfo"></div>
+            <textarea id="snIn" placeholder="What came up today: how they're feeling, what changed, what you agreed…" style="margin-top:.5rem"></textarea>
+            <div class="actions" style="margin-top:.6rem"><button class="btn gold" type="button" id="snGo" ${server.ai ? "" : "disabled"}>✦ Turn into notes</button></div><div id="snOut"></div>`}</div>
         <div class="card"><div class="sec-h"><span class="sec-i">💬</span><div><h2>Messages</h2><p class="muted">They see your replies when they sign in on the site.</p></div></div>
           ${!MS ? needDb : (MS.length ? MS.map(x => `<div class="bub${x.from_admin ? " me" : ""}">${esc(x.body)}<small>${x.from_admin ? "You" : esc(m.name || "They")} · ${esc(when(x.created_at))}</small></div>`).join("") : `<p class="muted">No messages yet.</p>`) +
             `<label>Reply</label><textarea id="rbody" style="min-height:5rem" maxlength="5000"></textarea><div class="actions" style="margin-top:.5rem"><button class="btn" id="rsend" type="button">Send</button></div>`}</div>
@@ -1678,15 +1869,16 @@
         <div class="card"><div class="sec-h"><span class="sec-i">📓</span><div><h2>Journal</h2><p class="muted">What they log on the site: weight, symptoms, mood, meals.</p></div></div>
           ${!LG ? needDb : LG.length ? chart() + `<div style="max-height:360px;overflow-y:auto;margin-top:.6rem"><table><thead><tr><th>Day</th><th>Kind</th><th>Entry</th><th>Level</th></tr></thead><tbody>${LG.map(l => `<tr><td style="white-space:nowrap">${esc(l.day)}</td><td>${esc(l.kind)}</td><td>${esc(l.value)}</td><td>${esc(l.level ?? "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Nothing logged yet.</p>`}</div>
         <div class="card"><div class="sec-h"><span class="sec-i">🩺</span><div><h2>Bookings</h2></div></div>
-          ${!BK ? needDb : BK.length ? BK.map(b => `<div class="srow"><div><b>${esc(b.service || "Consultation")}</b> <span class="tag">${esc(b.status || "new")}</span><br><span class="muted">${esc(when(b.created_at))}${b.preferred ? " · prefers " + esc(b.preferred) : ""}</span></div></div>`).join("") : `<p class="muted">No bookings with this email.</p>`}</div>
+          ${!BK ? needDb : BK.length ? BK.map(b => `<div class="srow"><div><b>${esc(b.service || "Consultation")}</b> <span class="tag">${esc(b.status || "new")}</span><br><span class="muted">${esc(when(b.created_at))}${b.preferred ? " · prefers " + esc(b.preferred) : ""}</span>${slotHtml(b)}</div></div>`).join("") : `<p class="muted">No bookings with this email.</p>`}</div>
       </div></div>`;
     $("#pback").onclick = people; $("#pedit").onclick = () => personForm(m);
+    wireSlots(() => person(m.email));
     if ((MS || []).some(x => !x.from_admin && !x.seen)) Promise.resolve(sbFetch("messages?from_admin=eq.false&seen=eq.false&email=eq." + e, { method: "PATCH", body: JSON.stringify({ seen: true }) })).then(unread);
     const send = async (b, path, row, okText, opts = {}) => {
       b.disabled = true;
       const r = await sbFetch(path, { method: "POST", headers: { Prefer: (opts.upsert ? "resolution=merge-duplicates," : "") + "return=minimal" }, body: JSON.stringify(row) });
       if (!r?.ok) { b.disabled = false; return note("err", "Couldn't save (error " + r?.status + ")."); }
-      if (opts.stay) { b.disabled = false; return note("ok", okText); }
+      if (opts.stay) { b.disabled = false; note("ok", okText); return true; }
       await person(m.email); note("ok", okText);
     };
     if ($("#rsend")) $("#rsend").onclick = ev => { const body = $("#rbody").value.trim(); if (!body) return note("err", "Write the reply first.");
@@ -1711,6 +1903,168 @@
       } catch (err) { note("err", err.message); }
       b.disabled = false; b.textContent = "✦ Draft a plan";
     };
+    // Session notes: her spoken or typed notes → tidy dated notes, plan changes, a follow-up message. Each saves only on her click.
+    if (!$("#snGo")) return;
+    wireVoice($("#snSpeak"), $("#snFile"), $("#snLang"), $("#snInfo"), t => { const el = $("#snIn"); el.value = (el.value.trim() ? el.value.trimEnd() + " " : "") + t; },
+      "Your voice note is in the box. Press ✦ Turn into notes when you're ready.");
+    $("#snGo").onclick = async () => {
+      const raw = $("#snIn").value.trim(); if (!raw) return note("err", "Speak, upload or type your session notes first.");
+      const b = $("#snGo"); b.disabled = true; b.textContent = "✦ Tidying…";
+      try {
+        const o = await ai(`You help ${site.settings.data.name}, a clinical nutrition student in India, keep notes on her consultation clients. Her notes may be a rough spoken transcript, possibly in Tamil or mixing Tamil and English: write everything in English. Use only what she said; never add symptoms, numbers, test results or advice she didn't give. No diagnoses or cures.`,
+          `Client: ${m.name || "my client"}\n\nMy notes from today's session:\n${raw}\n\nTheir current plan:\n${PL[0]?.body || "(none yet)"}`, SESSION_SCHEMA);
+        const d = today(), plan = o.plan.map(String).filter(s => s.trim());
+        $("#snOut").innerHTML = `<h4>Notes</h4><textarea id="snNotes" style="min-height:6rem">${esc(o.notes)}</textarea>
+          <div class="actions" style="margin-top:.4rem"><button class="btn small" type="button" id="snSave">Add to private notes</button></div>
+          <h4>Plan changes</h4>${plan.length ? `<ul>${plan.map(x => `<li>${esc(x)}</li>`).join("")}</ul><button class="btn small" type="button" id="snPlan">Add to plan</button>` : `<p class="muted">No plan changes came up.</p>`}
+          <h4>Follow-up message</h4><textarea id="snMsg" style="min-height:6rem" maxlength="5000">${esc(o.followUp)}</textarea>
+          <div class="actions" style="margin-top:.4rem"><button class="btn small" type="button" id="snSend">Send as a message</button></div>`;
+        $("#snSave").onclick = ev => { const t = $("#snNotes").value.trim(); if (!t) return note("err", "The notes are empty.");
+          const all = (($("#pnotes").value.trim() ? $("#pnotes").value.trimEnd() + "\n\n" : "") + `Session ${d}\n${t}`);
+          send(ev.target, "client_notes", { email: m.email, notes: all, updated_at: new Date().toISOString() }, "Added to your private notes.", { upsert: true, stay: true })
+            .then(ok => { if (!ok) return; $("#pnotes").value = all; ev.target.disabled = true; ev.target.textContent = "Added ✓"; }); };
+        if ($("#snPlan")) $("#snPlan").onclick = () => {
+          $("#plt").value = `Plan after our session on ${d}`;
+          $("#plb").value = (PL[0]?.body ? PL[0].body.trim() + "\n\n" : "") + "Changes from our session:\n" + plan.map(x => "- " + x).join("\n");
+          $("#plt").scrollIntoView({ behavior: "smooth", block: "center" }); note("ok", "A new plan draft is under Plans › New plan. Change anything, then press Save plan.");
+        };
+        $("#snSend").onclick = ev => { const body = $("#snMsg").value.trim(); if (!body) return note("err", "The message is empty.");
+          send(ev.target, "messages", { email: m.email, from_admin: true, body }, "Sent. They see it in their account on the site.", { stay: true })
+            .then(ok => { if (ok) { ev.target.disabled = true; ev.target.textContent = "Sent ✓"; } }); };
+      } catch (err) { note("err", err.message); }
+      b.disabled = false; b.textContent = "✦ Turn into notes";
+    };
+  }
+  const SESSION_SCHEMA = { type: "object", required: ["notes", "plan", "followUp"], properties: {
+    notes: { type: "string", description: "Her session notes tidied into short plain lines: what they reported, what was discussed, what was agreed." },
+    plan: { type: "array", items: { type: "string" }, description: "Changes to their diet plan that she mentioned, one short line each; empty if none." },
+    followUp: { type: "string", description: "A short, warm follow-up message to the client in her voice (first person), recapping what was agreed. Plain text, no sign-off." } } };
+
+  // ----- Inbox: everything waiting for her (questions, comments, bookings, client messages, testimonials, emails) in one list -----
+  const IBX = { booking: ["🩺", "Bookings"], message: ["💬", "Client messages"], question: ["❓", "Questions"], comment: ["🗨", "Comments"], testimonial: ["⭐", "Testimonials"], email: ["✉", "Emails"] };
+  const urgent = t => t === "booking" || t === "message";
+  async function inboxLoad() {
+    const db = !!(sbConf() && (sbToken || cfg.sbRefresh)), get = q => db ? sbGet(q).catch(() => null) : null;
+    const [Q, C, B, M, T, E] = await Promise.all([get("questions?select=*&answered=eq.false&order=created_at.desc"), get("comments?select=*&approved=eq.false&order=created_at.desc"),
+      get("bookings?select=*&status=eq.new&order=created_at.desc"), get("messages?select=*&from_admin=eq.false&seen=eq.false&order=created_at.desc"),
+      get("testimonials?select=*&approved=eq.false&order=created_at.desc"), server.mail ? mailApi("?box=inbox").then(j => j.messages).catch(() => null) : null]);
+    const titles = Object.fromEntries(site.posts.data.map(p => [p.id, p.title]));
+    const items = [
+      ...(Q || []).filter(x => !x.answered).map(x => ({ type: "question", id: x.id, at: x.created_at, who: x.name || "Someone", email: x.email, text: x.question, x })),
+      ...(C || []).filter(x => !x.approved).map(x => ({ type: "comment", id: x.id, at: x.created_at, who: x.name || "Someone", sub: "on " + (titles[x.post] || x.post), text: x.body, x })),
+      ...(B || []).filter(x => (x.status || "new") === "new").map(x => ({ type: "booking", id: x.id, at: x.created_at, who: x.name || "Someone", sub: x.service || "", email: x.email,
+        text: [x.preferred && "Prefers " + x.preferred, x.message].filter(Boolean).join(" · ") || "Asked for a consultation.", x })),
+      ...(M || []).filter(x => !x.from_admin && !x.seen).map(x => ({ type: "message", id: x.id, at: x.created_at, who: x.email, email: x.email, text: x.body, x })),
+      ...(T || []).filter(x => !x.approved).map(x => ({ type: "testimonial", id: x.id, at: x.created_at, who: x.name, sub: x.rating ? x.rating + "/5" : "", text: x.body, x })),
+      ...(E || []).filter(x => !x.seen).map(x => ({ type: "email", id: x.uid, at: x.date, who: nameOf(x.from) || x.from, text: x.subject || "(no subject)", x }))];
+    items.forEach(it => it.k = it.type + ":" + it.id);
+    items.sort((a, b) => urgent(b.type) - urgent(a.type) || new Date(b.at) - new Date(a.at));
+    return { items, db, missing: db && [C, B, M, T].some(x => x === null) };
+  }
+  async function inboxCount(items) {
+    const el = document.getElementById("ibadge"); if (!el) return;
+    const n = (items || (await inboxLoad().catch(() => ({ items: [] }))).items).length;
+    el.textContent = n || ""; el.hidden = !n;
+  }
+  let ibxType = "";
+  const IBX_DRAFT = { question: "Write my email reply to this reader's question. General guidance only; suggest seeing a doctor or dietitian where it matters.",
+    comment: "Write my short public reply to this comment on my blog story (it shows under the comment). Two or three sentences; no greeting line and no sign-off.",
+    booking: "Write an email confirming this consultation request: thank them, and say I've set the time below. If no time is given, ask which day and time suits them.",
+    message: "Write my reply to my consultation client's message. It shows in their account on my site, so no subject and no sign-off; keep it short and warm.",
+    email: "Write my reply to this email." };
+  async function inbox() {
+    app.innerHTML = `<div class="card"><p class="muted">Loading…</p></div>`;
+    const { items, db, missing } = await inboxLoad();
+    if (tab !== "inbox") return;
+    inboxCount(items);
+    const chips = () => { const c = $("#ibxChips"); if (c) c.innerHTML = [["", "All", items.length], ...Object.entries(IBX).map(([k, [i, l]]) => [k, i + " " + l, items.filter(x => x.type === k).length])]
+      .filter(([k, , n]) => !k || n).map(([k, l, n]) => `<button class="chip${k === ibxType ? " on" : ""}" data-it="${k}">${l} (${n})</button>`).join(""); };
+    const row = x => `<details class="ibx" data-k="${esc(x.k)}"><summary><span class="idot${urgent(x.type) ? " hot" : ""}" ${urgent(x.type) ? 'title="Needs you soon"' : ""}></span><span>${IBX[x.type][0]}</span>
+      <span class="ibx-t"><b>${esc(x.who)}</b>${x.sub ? ` <span class="muted">· ${esc(x.sub)}</span>` : ""}<br><span class="ibx-s">${esc(x.text.length > 140 ? x.text.slice(0, 140) + "…" : x.text)}</span></span><span class="mdate">${esc(short(x.at))}</span></summary><div class="ibx-b"></div></details>`;
+    const draw = () => {
+      const list = items.filter(x => !ibxType || x.type === ibxType);
+      $("#ibxList").innerHTML = list.length ? list.map(row).join("") : `<p class="muted" style="margin:0">${items.length ? "Nothing of this kind waiting." : "All done. Nothing is waiting for you."}</p>`;
+      chips();
+      app.querySelectorAll("[data-it]").forEach(b => b.onclick = () => { ibxType = b.dataset.it; draw(); });
+      app.querySelectorAll(".ibx").forEach(d => d.ontoggle = () => { if (d.open && !d.dataset.ready) { d.dataset.ready = 1; openItem(d, items.find(x => x.k === d.dataset.k)); } });
+    };
+    // A finished item leaves the list (and the badge).
+    const done = (x, text) => { items.splice(items.indexOf(x), 1); app.querySelector(`.ibx[data-k="${CSS.escape(x.k)}"]`)?.remove(); chips(); inboxCount(items);
+      app.querySelectorAll("[data-it]").forEach(b => b.onclick = () => { ibxType = b.dataset.it; draw(); });
+      if (!app.querySelector(".ibx")) draw(); note("ok", text); };
+    const patchRow = async (table, id, body) => { const r = await sbFetch(table + "?id=eq." + encodeURIComponent(id), { method: body ? "PATCH" : "DELETE", ...(body ? { body: JSON.stringify(body) } : {}) });
+      if (!r?.ok) throw new Error(r && [400, 404].includes(r.status) ? NEED_DB : "Couldn't update (error " + r?.status + ")."); };
+    function openItem(d, x) {
+      const box = d.querySelector(".ibx-b"), X = x.x, hasDraft = x.type !== "testimonial";
+      const contact = x.email ? `<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>` : "";
+      box.innerHTML = `<p class="qtext">${esc(x.type === "email" ? "Subject: " + x.text : x.text)}</p>
+        <p class="muted" style="margin:.3rem 0 0">${[contact, X.phone && `<a href="tel:${esc(X.phone.replace(/[^\d+]/g, ""))}">${esc(X.phone)}</a>`, esc(when(x.at))].filter(Boolean).join(" · ")}${x.type === "comment" ? ` · <a href="./#/post/${esc(X.post)}" target="_blank" rel="noopener">open the story</a>` : ""}</p>
+        ${x.type === "booking" ? `<label>Confirmed time <small>India time; they get a reminder the day before</small></label><input type="datetime-local" class="islot" style="max-width:18rem">` : ""}
+        ${hasDraft ? `<label>${x.type === "comment" ? "Your reply" : x.type === "message" ? "Your reply" : "Your email"} <button type="button" class="aifield idraft" ${server.ai ? "" : "disabled"}>✦ AI draft</button></label><textarea class="itext" style="min-height:7rem" maxlength="5000"></textarea>` : ""}
+        <div class="qact">${{
+          question: (x.email ? `<button class="btn small" data-a="reply">✉ Send reply</button>` : "") + `<button class="btn small light" data-a="answered">✓ Mark answered</button><button class="btn small gold" data-a="post">✦ Write a post</button>`,
+          comment: `<button class="btn small" data-a="approve">✓ Approve</button><button class="btn small light" data-a="approveReply">✓ Approve with reply</button><button class="btn small danger" data-a="delete">🗑 Delete</button>`,
+          booking: `<button class="btn small" data-a="confirm">✓ Confirm${x.email ? " and email" : ""}</button><button class="btn small light" data-a="person">Open in Audience</button>`,
+          message: `<button class="btn small" data-a="send">Send reply</button><button class="btn small light" data-a="open">Open their page</button>`,
+          testimonial: `<button class="btn small" data-a="approve">✓ Approve</button><button class="btn small danger" data-a="delete">🗑 Delete</button>`,
+          email: `<button class="btn small" data-a="mailReply">↩ Reply in Mail</button><button class="btn small light" data-a="mailOpen">Open in Mail</button>` }[x.type]}</div>`;
+      const ta = box.querySelector(".itext"), slot = box.querySelector(".islot"), text = () => ta?.value.trim() || "";
+      let mailMsg = null;   // the full email, for replies
+      const draft = async () => {
+        const b = box.querySelector(".idraft"); b.disabled = true; b.textContent = "✦ writing…";
+        try {
+          if (x.type === "email" && !mailMsg) mailMsg = await mailApi(`/message?box=inbox&uid=${x.id}`);
+          const about = x.type === "email" ? `From: ${mailMsg.from}\nSubject: ${mailMsg.subject}\n\n${String(mailMsg.text).slice(0, 6000)}` :
+            `From: ${x.who}${x.sub ? " (" + x.sub + ")" : ""}\n\n${x.text}` + (slot?.value ? `\n\nThe time I've set: ${new Date(slot.value + ":00+05:30").toLocaleString("en-IN", { dateStyle: "full", timeStyle: "short", timeZone: "Asia/Kolkata" })} (India time)` : "");
+          const o = await ai(mailVoice(), IBX_DRAFT[x.type] + (ta.value.trim() ? "\n\nMy draft so far (improve it, keep my meaning):\n" + ta.value.trim() : "") + "\n\n" + about,
+            { type: "object", required: ["draftReply"], properties: { draftReply: { type: "string", description: "only the reply text" } } });
+          ta.value = String(o.draftReply).trim();
+        } catch (e) { note("err", e.message); }
+        b.disabled = !server.ai; b.textContent = "✦ AI draft";
+      };
+      if (hasDraft) { box.querySelector(".idraft").onclick = e => { e.preventDefault(); draft(); }; if (server.ai) draft(); }
+      box.querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
+        const a = b.dataset.a; b.disabled = true;
+        try {
+          if (a === "reply") { if (text().length < 2) throw new Error("Write the reply first.");
+            await patchRow("questions", x.id, { reply: text(), answered: true }); await sendEmail("reply", x.id); done(x, "Reply is on its way. It takes a few minutes."); }
+          else if (a === "answered") { await patchRow("questions", x.id, { answered: true }); done(x, "Marked answered."); }
+          else if (a === "post") { goTab("posts"); editor(null, "A reader asked: " + x.text + "\n\nMy answer, in notes:\n" + text()); }
+          else if (a === "approve") { await patchRow(x.type + "s", x.id, { approved: true }); done(x, x.type === "comment" ? "Approved: it shows on the story now." : "Approved: it shows on the testimonials wall."); }
+          else if (a === "approveReply") { if (!text()) throw new Error("Write the reply first, or press Approve."); await patchRow("comments", x.id, { approved: true, reply: text() }); done(x, "Approved, with your reply under it."); }
+          else if (a === "delete") { if (!confirm(`Delete this ${x.type}? This can't be undone.`)) return b.disabled = false; await patchRow(x.type + "s", x.id); done(x, "Deleted."); }
+          else if (a === "confirm") {
+            if (!slot.value) throw new Error("Pick the day and time first.");
+            await patchRow("bookings", x.id, { slot: slot.value + ":00+05:30", status: "confirmed", reminded: false });
+            done(x, "Confirmed. They get a reminder email the day before.");
+            if (x.email) { goTab("mail"); compose({ to: x.email, subject: "Your Arogyaveda consultation", text: text() }); note("info", "Booking confirmed. Check the email and press Send."); }
+          }
+          else if (a === "person") { show("subscribers"); }
+          else if (a === "send") { if (!text()) throw new Error("Write the reply first.");
+            const r = await sbFetch("messages", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ email: x.email, from_admin: true, body: text() }) });
+            if (!r?.ok) throw new Error("Couldn't send (error " + r?.status + ").");
+            await sbFetch("messages?from_admin=eq.false&seen=eq.false&email=eq." + encodeURIComponent(x.email), { method: "PATCH", body: JSON.stringify({ seen: true }) });
+            items.filter(y => y.type === "message" && y.email === x.email && y !== x).forEach(y => done(y, ""));
+            done(x, "Sent. They see it in their account on the site."); unread(); }
+          else if (a === "open") { goTab("people"); person(x.email); }
+          else if (a === "mailOpen") { goTab("mail"); openMail("inbox", x.id); }
+          else if (a === "mailReply") {
+            const m = mailMsg || await mailApi(`/message?box=inbox&uid=${x.id}`);
+            goTab("mail"); compose({ to: m.replyTo || m.from, subject: /^re:/i.test(m.subject) ? m.subject : "Re: " + m.subject, inReplyTo: m.messageId, references: m.references,
+              text: text() + `\n\nOn ${when(m.date)}, ${m.from} wrote:\n` + String(m.text).split("\n").map(l => "> " + l).join("\n") });
+          }
+        } catch (e) { note("err", e.message); }
+        b.disabled = false;
+      });
+    }
+    app.innerHTML = `<div id="msg" class="msg" hidden></div>
+      <div class="phead"><div><h1>Inbox</h1><p class="muted">Everything waiting for you, newest first. Bookings and client messages (red dot) come first. Open one for an AI draft you can change.</p></div>
+        <button class="btn small light" id="ibxRef">⟳ Refresh</button></div>
+      ${!db ? `<div class="msg info">${sbConf() ? `<a href="#" id="ibxSign">Sign in</a> to see questions, comments, bookings and messages here.` : "Questions, comments and bookings show here once the newsletter database is connected (SETUP.md)."}</div>` : missing ? needDb : ""}
+      <div class="chips" id="ibxChips" style="margin-bottom:1rem"></div><div class="card" id="ibxList"></div>`;
+    $("#ibxRef").onclick = inbox;
+    if ($("#ibxSign")) $("#ibxSign").onclick = e => { e.preventDefault(); show("subscribers"); };
+    draw();
   }
 
   // ----- Connections -----

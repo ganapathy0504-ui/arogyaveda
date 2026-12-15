@@ -209,6 +209,18 @@ button in the console).
 - **Expert review badge:** shows only the reviewer you enter (name and qualification). Never put in a name without that person's agreement.
 - **Health-claim check:** when switched on, publishing waits until every flagged health claim has a source, a doctor note, or your reason.
 
+## Round three: time-savers and standout features
+
+**Once:** run `tools/database.sql` again in Supabase (SQL Editor > paste > Run), for testimonials, appointment times and reminders.
+
+- **This week (dashboard):** three posts planned for the coming week from your calendar ideas, readers' questions and the best times to post. "Write it" drafts the post and sets the time: review it and tap Schedule.
+- **Inbox:** questions, comments, bookings, client messages, testimonials and emails in one list, each with an AI-drafted reply in your voice to edit before sending.
+- **Session notes:** after a consultation, speak or type; the AI tidies the notes, suggests plan changes and drafts a follow-up. Nothing saves until you click.
+- **From a photo of a dish:** drafts a full recipe post from one photo.
+- **Estimate nutrition:** works out calories, protein, fibre, iron and calcium per serving from the ingredients; check it, then "Use these" to show it on the recipe.
+- **Morning summary (7:30am) and reminders:** you get an email of what's waiting; quiet clients get a gentle nudge (they can switch it off); clients get a reminder the day before a consultation once you set its time.
+- **For readers:** What's in my thali? (photo check), a seasonal and festival home banner, reset challenges with streaks and a certificate, Quick read story mode, "Add to your phone", and a testimonials wall with a consent box.
+
 ## What's on the site
 
 - **Home:** the promise line (Site settings), four pillar cards, series, and a link to the tools.

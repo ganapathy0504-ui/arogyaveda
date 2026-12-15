@@ -2,6 +2,8 @@
 //   newsletter  one story to all subscribers (console: Posts > Email)
 //   reply       her answer to a reader's question (console: Audience > Reply by email)
 //   welcome     a welcome note to each new subscriber (runs on a schedule), with her free download if she has one
+//   daily       every morning: a gentle logging nudge to clients quiet for 3+ days, a reminder the day before a
+//               confirmed consultation, and her own summary of what's waiting (bookings, comments, questions, messages)
 //   digest      the week's new stories in one email (Sundays, when Site settings > Newsletter > weekly digest is on)
 // Only ids are passed in (the repository's run log is public); addresses and texts are read from her
 // database with the service key. Newsletters already sent are recorded in tools/newsletter-sent.json
@@ -84,6 +86,36 @@ export function digestEmail(list, settings, site, token) {
   return { subject: list.length === 1 ? list[0].title : `This week: ${list[0].title} and ${list.length - 1} more`, html: layout({ site, settings, preheader: list.map(p => p.title).join(" · "), body, unsub }), unsub,
     text: `This week on Arogyaveda\n\n${list.map(p => `${p.title}\n${p.summary}\n${url(p)}`).join("\n\n")}\n\nWith care,\n${settings.name}\n\nUnsubscribe: ${unsub}` };
 }
+const IST = d => new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+export function nudgeEmail(m, settings, site) {
+  const hi = m.name ? `Hi ${m.name},` : "Hi,";
+  const body = kicker("A gentle nudge") + h1("How have the last few days been?") +
+    paras(`${hi}\n\nA quick note in your journal (meals, how you felt, your weight if you're tracking it) helps ${settings.name} see what's working for you. It takes a minute.`) +
+    `<p style="margin:8px 0 0">${button(site + "/#/account", "Open my journal")}</p>` +
+    `<p style="margin:22px 0 0;font:13px/1.6 ${SANS};color:#7a817b">Don't want these reminders? Switch them off in My account › Privacy.</p>`;
+  return { subject: "A gentle nudge from Arogyaveda", html: layout({ site, settings, preheader: "A minute in your journal helps.", body }),
+    text: `${hi}\n\nA quick note in your journal helps ${settings.name} see what's working for you: ${site}/#/account\n\nSwitch these off in My account > Privacy.` };
+}
+export function appointmentEmail(b, settings, site) {
+  const when = IST(b.slot), hi = b.name ? `Hi ${b.name},` : "Hi,";
+  const body = kicker("See you tomorrow") + h1("Your consultation is tomorrow") +
+    paras(`${hi}\n\nJust a reminder: your ${b.service || "consultation"} with ${settings.name} is on ${when} (India time).\n\nIf you need to change it, simply reply to this email.`) +
+    `<p style="margin:8px 0 0">${button(site + "/#/account", "My account")}</p>`;
+  return { subject: `Reminder: your consultation on ${when}`, html: layout({ site, settings, preheader: when, body }),
+    text: `${hi}\n\nYour ${b.service || "consultation"} with ${settings.name} is on ${when} (India time). Reply to this email to change it.` };
+}
+export function summaryEmail(c, settings, site) {
+  const line = (n, one, many) => n ? `<li style="margin:0 0 8px;font:16px/1.6 ${SANS};color:#3d433e"><b>${n}</b> ${n === 1 ? one : many}</li>` : "";
+  const items = [line(c.bookings, "new booking request", "new booking requests"), line(c.today, "consultation today", "consultations today"),
+    line(c.comments, "comment waiting for approval", "comments waiting for approval"), line(c.questions, "reader question to answer", "reader questions to answer"),
+    line(c.messages, "unread client message", "unread client messages"), line(c.quiet, "client hasn't logged for 5+ days", "clients haven't logged for 5+ days"),
+    line(c.testimonials, "testimonial to review", "testimonials to review"), line(c.subscribers, "new subscriber yesterday", "new subscribers yesterday")].join("");
+  const body = kicker("Good morning") + h1(items ? "Here's what's waiting for you" : "All quiet today") +
+    (items ? `<ul style="margin:0 0 20px;padding-left:20px">${items}</ul>` : paras("Nothing needs you right now. A good day to write.")) +
+    `<p style="margin:8px 0 0">${button(site + "/admin.html", "Open the console")}</p>`;
+  return { subject: items ? "Your Arogyaveda morning" : "Your Arogyaveda morning: all quiet", html: layout({ site, settings, preheader: "What's waiting today", body }),
+    text: `Good morning. Waiting: ${JSON.stringify(c)}. Console: ${site}/admin.html` };
+}
 export function replyEmail(q, settings, site) {
   const hi = q.name ? `Hi ${q.name},` : "Hi,";
   const body = kicker("Your question") + `<p style="margin:0 0 20px;padding:14px 16px;background:#f5ede0;border-left:4px solid #a8844f;border-radius:8px;font:italic 15px/1.6 ${SERIF};color:#3d433e">${esc(q.question).replace(/\n/g, "<br>")}</p>` +
@@ -155,6 +187,34 @@ export async function run({ kind, id, force, site, settings, posts, serviceKey }
     console.log(`Welcomed ${list.length - failed} new subscriber(s).`);
     return failed;
   }
+  if (kind === "daily") {
+    // Each part is skipped quietly when its table isn't there yet (database update not run).
+    const safe = (q) => db(q).catch(() => []), now = Date.now(), day = 864e5, iso = t => new Date(t).toISOString();
+    let failed = 0;
+    // 1. gentle nudges: clients with reminders on, no log for 3+ days, not nudged in the last 3 days
+    const clients = await safe("members?is_client=eq.true&reminders=eq.true&select=email,name,nudged_at");
+    const recent = new Set((await safe(`logs?created_at=gte.${iso(now - 3 * day)}&select=email`)).map(l => l.email));
+    for (const m of clients.filter(m => !recent.has(m.email) && (!m.nudged_at || new Date(m.nudged_at) < now - 3 * day))) {
+      if (await deliver(m.email, nudgeEmail(m, settings, site))) await db(`members?email=eq.${encodeURIComponent(m.email)}`, { method: "PATCH", body: JSON.stringify({ nudged_at: iso(now) }) });
+      else failed++;
+    }
+    // 2. consultations tomorrow (confirmed, with a time she set)
+    const soon = await safe(`bookings?status=eq.confirmed&reminded=eq.false&slot=gte.${iso(now)}&slot=lt.${iso(now + 1.5 * day)}&select=id,name,email,service,slot`);
+    for (const b of soon) {
+      if (await deliver(b.email, appointmentEmail(b, settings, site))) await db(`bookings?id=eq.${b.id}`, { method: "PATCH", body: JSON.stringify({ reminded: true }) });
+      else failed++;
+    }
+    // 3. her morning summary
+    const count = async q => (await safe(q)).length, istMidnight = new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00+05:30").getTime();
+    const quietSince = new Set((await safe(`logs?created_at=gte.${iso(now - 5 * day)}&select=email`)).map(l => l.email));
+    const c = { bookings: await count("bookings?status=eq.new&select=id"), today: await count(`bookings?status=eq.confirmed&slot=gte.${iso(istMidnight)}&slot=lt.${iso(istMidnight + day)}&select=id`),
+      comments: await count("comments?approved=eq.false&select=id"), questions: await count("questions?answered=eq.false&select=id"),
+      messages: await count("messages?from_admin=eq.false&seen=eq.false&select=id"), quiet: (await safe("members?is_client=eq.true&select=email")).filter(m => !quietSince.has(m.email)).length,
+      testimonials: await count("testimonials?approved=eq.false&select=id"), subscribers: await count(`subscribers?created_at=gte.${iso(istMidnight - day)}&created_at=lt.${iso(istMidnight)}&select=id`) };
+    if ((settings.newsletter || {}).summary !== false && !await deliver(settings.contact.email, summaryEmail(c, settings, site))) failed++;
+    console.log(`Daily: ${clients.length} clients checked, ${soon.length} appointment reminders, summary ${JSON.stringify(c)}.`);
+    return failed;
+  }
   if (kind === "digest") {
     if (!(settings.newsletter || {}).digest && !force) { console.log("The weekly digest is off (Site settings > Newsletter)."); return 0; }
     // Stories that went live in the last 7 days and weren't in an earlier digest (the ledger keeps "digest:<id>").
@@ -178,7 +238,7 @@ export async function run({ kind, id, force, site, settings, posts, serviceKey }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(ROOT, "tools", "send_email.mjs")) {
   const env = process.env;
-  if (!env.SUPABASE_SERVICE_KEY) { console.log("Email isn't set up yet (SUPABASE_SERVICE_KEY). See SETUP.md, Newsletter."); process.exit(["welcome", "digest"].includes(env.KIND) ? 0 : 1); }
+  if (!env.SUPABASE_SERVICE_KEY) { console.log("Email isn't set up yet (SUPABASE_SERVICE_KEY). See SETUP.md, Newsletter."); process.exit(["welcome", "digest", "daily"].includes(env.KIND) ? 0 : 1); }
   for (const k of ["SUPABASE_SERVICE_KEY"]) {
     env[k] = env[k].trim();
     if (/\s|•/.test(env[k])) {

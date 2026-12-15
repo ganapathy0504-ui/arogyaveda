@@ -36,3 +36,27 @@ try {
   assert.equal(sent.length, 1, "digest off sends nothing");
 } finally { before ? fs.writeFileSync(ledgerPath, before) : fs.rmSync(ledgerPath, { force: true }); }
 console.log("feature checks passed");
+
+// daily: a quiet client gets a nudge, a confirmed booking tomorrow gets a reminder, she gets her summary
+{
+  const { run: run2, http: h2 } = await import("./send_email.mjs?daily");
+  const out = [], patches = [], tomorrow = new Date(Date.now() + 864e5).toISOString();
+  h2.sleep = async () => {};
+  h2.fetch = async (url, o = {}) => {
+    const J = b => new Response(JSON.stringify(b));
+    if (url.includes("outbox")) { out.push(JSON.parse(o.body)); return J({}); }
+    if (url.includes("TOKEN_URL")) return J({ value: "id" });
+    if (o.method === "PATCH") { patches.push(url); return new Response(""); }
+    if (url.includes("members?is_client=eq.true&reminders")) return J([{ email: "quiet@example.com", name: "Q" }, { email: "busy@example.com" }]);
+    if (url.includes("logs?")) return J([{ email: "busy@example.com" }]);
+    if (url.includes("bookings?status=eq.confirmed&reminded")) return J([{ id: 4, name: "B", email: "b@example.com", service: "First consultation", slot: tomorrow }]);
+    if (url.includes("comments?")) return J([{ id: 1 }, { id: 2 }]);
+    if (url.includes("testimonials?")) return new Response("{}", { status: 404 });   // table missing: skipped quietly
+    return J([]);
+  };
+  assert.equal(await run2({ kind: "daily", settings, posts: [], site: "https://site.example.com", serviceKey: "k" }), 0);
+  assert.deepEqual(out.map(m => m.to), ["quiet@example.com", "b@example.com", "hello@example.com"]);
+  assert.match(out[2].html, /2<\/b> comments waiting/);
+  assert.equal(patches.length, 2);
+  console.log("daily checks passed");
+}

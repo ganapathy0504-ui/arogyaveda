@@ -330,5 +330,47 @@ end $$;
 revoke all on function public.delete_my_data() from public;
 grant execute on function public.delete_my_data() to authenticated;
 
+-- =============================================================================================
+-- Round three (December 2026): testimonials, appointment times, reminders.
+
+-- Testimonials: readers and clients send them with their consent; nothing shows until she approves.
+create table if not exists public.testimonials (
+  id bigint generated always as identity primary key,
+  name text not null check (length(name) between 1 and 80),
+  body text not null check (length(body) between 10 and 1500),
+  rating int check (rating between 1 and 5),
+  consent boolean not null check (consent),            -- they agreed to have it shown on the site
+  approved boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table public.testimonials enable row level security;
+drop policy if exists "visitors send" on public.testimonials;
+create policy "visitors send" on public.testimonials for insert to anon, authenticated with check (not approved);
+drop policy if exists "visitors read approved" on public.testimonials;
+create policy "visitors read approved" on public.testimonials for select to anon, authenticated using (approved or public.is_admin());
+drop policy if exists "admin manages" on public.testimonials;
+create policy "admin manages" on public.testimonials for all to authenticated using (public.is_admin()) with check (public.is_admin());
+revoke all on public.testimonials from anon;
+grant insert (name, body, rating, consent) on public.testimonials to anon, authenticated;
+grant select (id, name, body, rating, created_at, approved) on public.testimonials to anon;
+grant select, update, delete on public.testimonials to authenticated;
+
+-- The confirmed time of a consultation (she sets it in the console), so the client gets a reminder the day before.
+alter table public.bookings add column if not exists slot timestamptz;
+alter table public.bookings add column if not exists reminded boolean not null default false;
+-- Clients can turn gentle logging reminders off; the email workflow remembers when it last nudged them.
+alter table public.members add column if not exists reminders boolean not null default true;
+alter table public.members add column if not exists nudged_at timestamptz;
+drop policy if exists "own reminder setting" on public.members;  -- (an earlier draft; clients must never update their own row: they could make themselves members)
+-- Clients change only this one setting, through a function.
+create or replace function public.set_reminders(on_ boolean) returns void
+  language sql security definer set search_path = public as $$ update members set reminders = on_ where email = public.my_email() $$;
+revoke all on function public.set_reminders(boolean) from public;
+grant execute on function public.set_reminders(boolean) to authenticated;
+
+-- The email workflow (service key) reads these for reminders and her morning summary.
+grant select, update on public.members, public.bookings to service_role;
+grant select on public.logs, public.messages, public.comments, public.testimonials to service_role;
+
 -- Tell the API about the new tables straight away.
 notify pgrst, 'reload schema';
