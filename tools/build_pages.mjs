@@ -1,0 +1,95 @@
+// Builds one real page per story (stories/<id>.html), plus sitemap.xml and robots.txt.
+// WhatsApp, Facebook and Google read these pages' titles, summaries and photos; they don't run the
+// site's JavaScript, so the #/post/... addresses alone all look like the home page to them.
+// Each story page is a copy of index.html with that story's details in <head>; the page script then
+// opens straight on the story. Run by the GitHub workflow after every change:
+//   SITE_URL=https://name.github.io/arogyaveda node tools/build_pages.mjs
+// (or REPO=owner/name, which the workflow passes, to work the address out).
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = f => fs.readFileSync(path.join(ROOT, f), "utf8");
+
+export function siteUrl() {
+  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/+$/, "");
+  const [owner, name] = (process.env.REPO || "").split("/");
+  if (!owner || !name) throw new Error("Set SITE_URL, or REPO=owner/name");
+  return name.toLowerCase() === `${owner.toLowerCase()}.github.io` ? `https://${name}` : `https://${owner}.github.io/${name}`;
+}
+
+export function loadPosts() {
+  const ig = fs.existsSync(path.join(ROOT, "instagram-posts.js")) ? read("instagram-posts.js") : "const IG_POSTS = [];";
+  return vm.runInNewContext(`${read("posts.js")}\n${ig}\n;[...POSTS, ...IG_POSTS]`, {});
+}
+
+const attr = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const json = o => JSON.stringify(o).replace(/</g, "\\u003c");  // safe inside <script>
+
+function headTags({ title, description, url, image, type, extra = "" }) {
+  return `<!-- og:start -->
+  <link rel="canonical" href="${attr(url)}">
+  <meta property="og:site_name" content="Arogyaveda">
+  <meta property="og:type" content="${type}">
+  <meta property="og:title" content="${attr(title)}">
+  <meta property="og:description" content="${attr(description)}">
+  <meta property="og:url" content="${attr(url)}">
+  <meta property="og:image" content="${attr(image)}">
+  <meta name="twitter:card" content="summary_large_image">${extra}
+  <!-- og:end -->`;
+}
+const fillHead = (html, tags) => html.replace(/<!-- og:start -->[\s\S]*?<!-- og:end -->/, tags);
+
+export function build(site) {
+  const index = read("index.html");
+  if (!index.includes("<!-- og:start -->")) throw new Error("index.html is missing the <!-- og:start --><!-- og:end --> marker");
+  const posts = loadPosts();
+  const NAME = vm.runInNewContext(read("settings.js") + ";SETTINGS", {}).name || "Ghayathri Ganapathy";
+  const AUTHOR = { "@type": "Person", name: NAME };
+
+  // home page
+  const home = fillHead(index, headTags({
+    title: "Arogyaveda · Clinical Nutrition, Gut Health & Mind",
+    description: "Evidence-based clinical nutrition, gut health, recipes and mental wellbeing by " + NAME + ".",
+    url: site + "/", image: site + "/images/logo.png", type: "website" }));
+  if (home !== index) fs.writeFileSync(path.join(ROOT, "index.html"), home);
+
+  // story pages
+  const dir = path.join(ROOT, "stories");
+  fs.mkdirSync(dir, { recursive: true });
+  const keep = new Set();
+  for (const p of posts) {
+    if (!/^[\w-]+$/.test(p.id)) { console.warn(`skipped story with unusual id: ${p.id}`); continue; }
+    const url = `${site}/stories/${p.id}.html`;
+    const image = site + "/" + (p.image || "images/logo.png");
+    const ld = { "@context": "https://schema.org", "@type": p.category === "Recipes" ? "Recipe" : "BlogPosting",
+      headline: p.title, name: p.title, description: p.summary, image, author: AUTHOR, datePublished: p.posted || p.date,
+      mainEntityOfPage: url, publisher: { "@type": "Organization", name: "Arogyaveda", logo: { "@type": "ImageObject", url: site + "/images/logo.png" } } };
+    if (p.ingredients) { ld.recipeIngredient = p.ingredients; ld.recipeInstructions = (p.steps || []).map(text => ({ "@type": "HowToStep", text })); }
+    const page = fillHead(home, headTags({ title: p.title, description: p.summary, url, image, type: "article",
+        extra: `\n  <script type="application/ld+json">${json(ld)}</script>` }))
+      .replace("<head>", '<head>\n  <base href="../">')
+      .replace(/<title>[^<]*<\/title>/, `<title>${attr(p.title)} · Arogyaveda</title>`)
+      .replace(/(<meta name="description" content=")[^"]*/, `$1${attr(p.summary)}`)
+      .replace("<body>", `<body data-post="${p.id}">`);
+    fs.writeFileSync(path.join(dir, `${p.id}.html`), page);
+    keep.add(`${p.id}.html`);
+  }
+  for (const f of fs.readdirSync(dir)) if (f.endsWith(".html") && !keep.has(f)) fs.unlinkSync(path.join(dir, f));  // deleted stories
+
+  const urls = [[site + "/", new Date().toISOString().slice(0, 10)], ...posts.filter(p => keep.has(`${p.id}.html`)).map(p => [`${site}/stories/${p.id}.html`, p.date])];
+  fs.writeFileSync(path.join(ROOT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map(([u, d]) => `  <url><loc>${attr(u)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
+</urlset>
+`);
+  fs.writeFileSync(path.join(ROOT, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /admin.html\nSitemap: ${site}/sitemap.xml\n`);
+  return keep.size;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(ROOT, "tools", "build_pages.mjs")) {
+  const site = siteUrl();
+  console.log(`Built ${build(site)} story pages for ${site}`);
+}

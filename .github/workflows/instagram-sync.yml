@@ -1,0 +1,69 @@
+# Keeps the blog and her social accounts in step.
+# - Every 6 hours: new Instagram / Facebook / YouTube posts about food, health or the mind become blog posts.
+# - On every change (and every 6 hours): rebuilds the story pages used for link previews and Google,
+#   then shares stories written on the site to Instagram, Facebook and YouTube.
+# Repository secrets (Settings > Secrets and variables > Actions): ANTHROPIC_API_KEY, plus any of
+# IG_ACCESS_TOKEN, FB_PAGE_ID + FB_PAGE_TOKEN, YT_CHANNEL_ID, YT_CLIENT_ID + YT_CLIENT_SECRET + YT_REFRESH_TOKEN.
+# Platforms without secrets are skipped. Optional variable SITE_URL if the site has its own domain. See SETUP.md.
+name: Blog and social sync
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch: {}  # "Run workflow" button for a manual run
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: instagram-sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      REPO: ${{ github.repository }}
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Social posts to blog
+        if: github.event_name != 'push'  # a site edit doesn't need a social check (saves Claude credit)
+        run: |
+          pip install -r tools/requirements.txt
+          python tools/instagram_sync.py
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          YT_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID }}
+      - name: Build story pages
+        run: node tools/build_pages.mjs
+      - name: Save and publish the site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898989+github-actions[bot]@users.noreply.github.com"
+          git add instagram-posts.js tools/instagram-seen.json images/ig stories sitemap.xml robots.txt index.html
+          git diff --cached --quiet || { git commit -m "Update blog posts and story pages"; git push; }
+      - name: Share site stories to social media
+        run: node tools/publish_social.mjs
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      - name: Remember what was shared
+        if: always()  # keep the record even if one platform failed, so nothing is posted twice
+        run: |
+          git add tools/published.json
+          git diff --cached --quiet || { git commit -m "Record social shares"; git pull --rebase; git push; }
