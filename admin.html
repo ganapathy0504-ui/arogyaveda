@@ -162,6 +162,7 @@
     .srow { display: flex; gap: .7rem; align-items: center; padding: .5rem 0; border-bottom: 1px solid #efe6d6; font-size: .88rem; } .srow > div { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     #slist { max-height: 420px; overflow-y: auto; }
     @media (max-width: 900px) { .ed, .set, .aud { grid-template-columns: 1fr; } .ed-side, .set-nav { position: static; max-height: none; } .set-nav { flex-direction: row; flex-wrap: wrap; } }
+    .msig { margin: .5rem 0 0; padding: .9rem 1rem; border: 1px dashed var(--rule); border-radius: 12px; background: #fff; }
   </style>
 </head>
 <body>
@@ -1140,6 +1141,7 @@
     return { subject: String(out.subject).replace(/[\r\n]+/g, " ").trim(), text: String(out.text).trim() + (quoted ? "\n\n" + quoted.replace(/^\s+/, "") : "") };
   }
   function compose(d) {
+    const SIG = site && site.settings && site.settings.data;
     if (!$("#mailbox")) { mailShell(mailBox); mail(mailBox, true); }
     $("#mailbox").classList.add("reading");
     $("#reader").innerHTML = `<div class="mcompose"><button class="mbtn mback" id="mback2">← ${BOXES[mailBox]}</button>
@@ -1151,10 +1153,22 @@
         <button type="button" class="btn light" id="mai" ${server.ai ? "" : "disabled"}>✦ Write with AI</button></div>
       <label>Subject <button type="button" class="aifield" data-mai="subject" title="Write the subject with AI" ${server.ai ? "" : "disabled"}>✦ AI</button></label><input id="msub" value="${esc(d.subject || "")}">
       <label>Message <button type="button" class="aifield" data-mai="text" title="Write or polish the message with AI" ${server.ai ? "" : "disabled"}>✦ AI</button></label><textarea id="mtext" rows="14">${esc(d.text || "")}</textarea>
+      ${SIG ? `<label class="check"><input type="checkbox" id="msig" checked><span>Add my signature <small class="muted">· change it in Site settings &gt; Contact</small></span></label>
+      <div class="msig" id="msigPrev">${signature(SIG)}</div>` : ""}
       ${server.ai ? "" : `<p class="muted">The AI writer isn't set up on the server yet (see Connections).</p>`}
       <div class="actions"><button class="btn" id="msend">Send</button><button class="btn light" id="mdraft">Save draft</button><button class="btn light" id="mcancel">Cancel</button>
         ${d.draftUid ? `<button class="btn danger" id="mdel">Delete draft</button>` : ""}</div></div>`;
     const data = () => ({ ...d, to: $("#mto").value.trim(), subject: $("#msub").value.trim(), text: $("#mtext").value });
+    // On send the signature goes under her words and above any quoted email, as plain text and as styled HTML.
+    const signed = () => {
+      const m = data(); if (!SIG || !$("#msig").checked) return m;
+      const at = m.text.search(QUOTE), body = (at < 0 ? m.text : m.text.slice(0, at)).trimEnd(), quote = at < 0 ? "" : m.text.slice(at).trim();
+      const para = t => esc(t).replace(/\n/g, "<br>");
+      return { ...m, text: body + "\n\n-- \n" + $("#msigPrev").innerText.trim() + (quote ? "\n\n" + quote : ""),
+        html: `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#1c1f1d">${para(body)}</div><br>${signature(SIG)}` +
+          (quote ? `<blockquote style="margin:16px 0 0;padding-left:12px;border-left:2px solid #ccc;color:#555;font-family:Arial,sans-serif;font-size:13px">${para(quote)}</blockquote>` : "") };
+    };
+    if (SIG) $("#msig").onchange = e => $("#msigPrev").hidden = !e.target.checked;
     const busy = on => app.querySelectorAll(".actions button").forEach(b => b.disabled = on);
     $("#mcancel").onclick = $("#mback2").onclick = () => mail();
     const aiBtns = [$("#mai"), ...app.querySelectorAll("[data-mai]")];
@@ -1172,7 +1186,7 @@
     $("#msend").onclick = async () => {
       if (!data().to) return note("err", "Fill in who it's to.");
       busy(true); note("info", "Sending…");
-      try { const r = await mailApi("/send", { method: "POST", body: JSON.stringify(data()) }); await mail("sent"); note("ok", r.filed ? "Sent." : "Sent. (The copy for the Sent folder couldn't be saved.)"); }
+      try { const r = await mailApi("/send", { method: "POST", body: JSON.stringify(signed()) }); await mail("sent"); note("ok", r.filed ? "Sent." : "Sent. (The copy for the Sent folder couldn't be saved.)"); }
       catch (e) { busy(false); note("err", e.message); }
     };
     $("#mdraft").onclick = async () => {
