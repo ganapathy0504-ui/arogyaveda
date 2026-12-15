@@ -239,10 +239,17 @@ const RESETS = {
     "Choose water, buttermilk or lemon water instead of a soft drink or packaged juice.", "When a craving hits, pause for 10 minutes and drink water first.",
     "Notice how your energy and cravings feel compared with day 1."]] };
 
+// Tools she makes with AI in the console (tools.js). Each runs in a locked-down frame: scripts only,
+// no access to this page and no network, so nothing a reader types can leave the frame. (The console has a copy of toolDoc.)
+const toolDoc = html => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"><style>body{margin:0;padding:2px;font:16px/1.6 system-ui,sans-serif;color:#2b2b2b}button,input,select,textarea{font:inherit}</style>${html}<script>new ResizeObserver(()=>parent.postMessage({h:document.documentElement.scrollHeight},"*")).observe(document.documentElement)<\/script>`;
+const aiTools = () => Object.fromEntries((typeof AI_TOOLS === "undefined" ? [] : AI_TOOLS).map(t => [t.id, { name: esc(t.name), icon: /^[a-z-]+$/.test(t.icon) ? t.icon : "plus", blurb: esc(t.blurb),
+  html: () => `<iframe class="ai-tool" sandbox="allow-scripts" title="${esc(t.name)}" srcdoc="${esc(toolDoc(t.html))}"></iframe><p class="tool-note">Made with AI help and checked by me. General guidance, not medical advice.</p>`,
+  init(el) { const f = el.querySelector("iframe"); addEventListener("message", e => { if (e.source === f.contentWindow && +e.data?.h) f.style.height = Math.min(4000, Math.max(160, e.data.h + 4)) + "px"; }); } }]));
+
 function toolsPage(id) {
-  const t = TOOLS[id];
+  const all = { ...TOOLS, ...aiTools() }, t = all[id];
   if (!t) return { title: "Tools · Arogyaveda", html: `<div class="wrap">${head("Free tools", "Tools", "Simple, private tools for everyday eating and wellbeing. Nothing you type leaves your device.")}
-    <div class="tool-grid">${Object.entries(TOOLS).map(([k, x]) => `<a class="tool-card" href="#/tools/${k}"><span class="ti"><svg class="icon"><use href="#i-${x.icon}"/></svg></span><h3>${x.name}</h3><p>${x.blurb}</p></a>`).join("")}</div></div>` };
+    <div class="tool-grid">${Object.entries(all).map(([k, x]) => `<a class="tool-card" href="#/tools/${k}"><span class="ti"><svg class="icon"><use href="#i-${x.icon}"/></svg></span><h3>${x.name}</h3><p>${x.blurb}</p></a>`).join("")}</div></div>` };
   return { title: t.name + " · Arogyaveda", html: `<div class="wrap tool"><a class="back" href="#/tools">← All tools</a>${head("Free tool", t.name, "")}<div id="tool">${t.html()}</div></div>`,
     after: () => t.init(page.querySelector("#tool")) };
 }

@@ -116,6 +116,12 @@ In the console:
   private. Sending goes through Resend, which already sends for ganaverse.com. Attachments are listed
   by name; open them in webmail. Newsletter, welcome and question-reply emails go through Brevo and
   don't appear in Sent.
+- **Tools:** she describes a tool idea (a calculator, checker or planner) and the AI builds it. She
+  tries it, asks for changes, then publishes it to the site's Tools page (saved in `tools.js`). "Suggest
+  ideas" and "More like this" give new ideas related to a tool's name. Tools run in a locked-down frame
+  with no network, so nothing a reader types leaves their device.
+- Every text box in the post editor has a **✦ AI** button that writes or improves just that box.
+- First-time visitors see a small subscribe card after a few seconds (once per device).
 - **Connections:** progress of each update ("✓ done" / "✗ failed"), which server keys are set, and
   a link to the GitHub secrets.
 

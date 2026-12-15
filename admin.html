@@ -54,6 +54,11 @@
     .tag.warn { background: #f7ecd9; color: #8a6420; }
     .ai { background: linear-gradient(135deg, #f7efe1, #eef4ee); border-color: #dcc9a6; }
     .ai h3::before { content: "✦ "; color: var(--gold); }
+    .aifield { border: 1px solid #dcc9a6; background: #f7efe1; color: #8a6a2f; border-radius: 999px; font: 600 .72rem/1.5 inherit; padding: .05rem .6rem; margin-left: .4rem; cursor: pointer; vertical-align: 1px; }
+    .aifield:hover { background: #efe0c2; } .aifield:disabled { opacity: .5; cursor: default; }
+    #ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .5rem; margin-top: .6rem; }
+    .idea { text-align: left; background: #fffdf9; border: 1px solid #e5dccb; border-radius: 12px; padding: .6rem .8rem; cursor: pointer; font: inherit; color: inherit; }
+    .idea:hover { border-color: var(--gold); } .idea span { color: var(--muted); font-size: .88rem; }
     .preview { margin-top: .6rem; display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
     .preview img, .preview video { max-width: 220px; max-height: 160px; border-radius: 10px; border: 1px solid var(--rule); }
     .list-row { display: grid; grid-template-columns: 1fr 1fr 140px auto; gap: .5rem; align-items: center; margin-bottom: .4rem; }
@@ -74,6 +79,7 @@
     <button data-tab="settings">Site settings</button>
     <button data-tab="subscribers">Audience</button>
     <button data-tab="mail">Mail</button>
+    <button data-tab="tools">Tools</button>
     <button data-tab="connections">Connections</button>
     <a class="btn small light" href="./" target="_blank">View site</a>
     <button id="lockBtn" class="btn small light" type="button">Sign out</button>
@@ -184,7 +190,20 @@
   }
   function aiWrite(brief, photo, name, series) {
     const text = ((series ? `This post is part ${series.part || "?"} of my series "${series.name}". Series style: ${series.ai || series.intro || ""}\n\n` : "") + "My notes for the post:\n" + brief);
-    return ai(`You write blog posts for Arogyaveda, the blog of ${name}, a clinical nutrition student whose work spans nutrition, gut health, recipes and the mind (CBT, trauma-informed care). Write in her voice: first person, warm, calm and plain-spoken, grounded in evidence, with an Indian food context. Turn her notes (and photo, if given) into a finished post of about 350-600 words. Use only facts she gives or well-established nutrition science; never invent studies, numbers, quotes or personal stories. No cures, diagnoses or medical promises; where it matters, gently suggest seeing a doctor or dietitian. No hashtags, emojis or markdown headings in the body. For a recipe, put ingredients and steps in their own lists and keep the body to the story and tips.`, text, POST_SCHEMA, photo);
+    return ai(voice(name) + " Turn her notes (and photo, if given) into a finished post of about 350-600 words. For a recipe, put ingredients and steps in their own lists and keep the body to the story and tips.", text, POST_SCHEMA, photo);
+  }
+  const voice = name => `You write blog posts for Arogyaveda, the blog of ${name}, a clinical nutrition student whose work spans nutrition, gut health, recipes and the mind (CBT, trauma-informed care). Write in her voice: first person, warm, calm and plain-spoken, grounded in evidence, with an Indian food context. Use only facts she gives or well-established nutrition science; never invent studies, numbers, quotes or personal stories. No cures, diagnoses or medical promises; where it matters, gently suggest seeing a doctor or dietitian. No hashtags, emojis or markdown headings.`;
+  // The ✦ AI button by each box in the post editor: writes (or improves) just that box, with the rest of the post as context.
+  const FIELD_AI = { title: "a specific, inviting title, under 80 characters", summary: "one or two sentences for the story card",
+    body: "the whole story, about 350-600 words, paragraphs separated by a blank line", ingredients: "the recipe's ingredients with amounts, one per line",
+    steps: "the recipe's method, one short step per line", tags: "3 to 6 short lower-case topic tags, comma separated",
+    taTitle: "the title in natural everyday Tamil", taSummary: "the summary in natural everyday Tamil",
+    taBody: "the whole story in natural, warm everyday Tamil as spoken in Tamil Nadu, keeping the paragraph breaks" };
+  async function aiField(id, current, post) {
+    const out = (await ai(voice(site.settings.data.name), `Write only ${FIELD_AI[id]} for this post.` +
+      (current.trim() ? ` The box already has this; improve it and keep her meaning:\n${current}` : "") + `\n\nThe post so far:\n${JSON.stringify(post).slice(0, 8000)}`,
+      { type: "object", required: ["text"], properties: { text: { type: "string", description: "only the text for that box" } } })).text;
+    return [].concat(out).join(id === "tags" ? ", " : "\n");
   }
   const TA_SCHEMA = { type: "object", additionalProperties: false, required: ["title", "summary", "body"],
     properties: { title: { type: "string" }, summary: { type: "string" }, body: { type: "string" } } };
@@ -248,8 +267,9 @@
   // ---------- screens ----------
   let tab = "dashboard", site = null;   // site = { posts, settings, published }
   async function loadSite() {
-    const [posts, settings, pub] = await Promise.all([readData("posts.js", "POSTS"), readData("settings.js", "SETTINGS"), readFile("tools/published.json")]);
-    site = { posts, settings, published: pub ? JSON.parse(pub.text || "{}") : {} };
+    const [posts, settings, pub, tools] = await Promise.all([readData("posts.js", "POSTS"), readData("settings.js", "SETTINGS"), readFile("tools/published.json"),
+      readData("tools.js", "AI_TOOLS").catch(() => ({ head: "// Tools made with AI in the admin console (Tools tab).\n", data: [], sha: null }))]);
+    site = { posts, settings, published: pub ? JSON.parse(pub.text || "{}") : {}, tools };
   }
 
   // Owner lock: nothing of the console shows until she signs in with her own account (checked by
@@ -296,7 +316,7 @@
   function show(t) {
     tab = t;
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
-    ({ dashboard, posts: postsList, settings: settingsForm, subscribers, mail: () => mail(), connections })[t]();
+    ({ dashboard, posts: postsList, settings: settingsForm, subscribers, mail: () => mail(), tools: toolsTab, connections })[t]();
     scrollTo(0, 0);
   }
 
@@ -402,6 +422,17 @@
         <label>Tamil story</label><textarea id="taBody" lang="ta" class="tall">${esc(p.ta?.body)}</textarea>
       </div>`;
     $("#back").onclick = postsList;
+    for (const id in FIELD_AI) $("#" + id).previousElementSibling.insertAdjacentHTML("beforeend", ` <button type="button" class="aifield" data-ai="${id}" title="Write this box with AI" ${server.ai ? "" : "disabled"}>✦ AI</button>`);
+    app.querySelectorAll("[data-ai]").forEach(b => b.onclick = async e => {
+      e.preventDefault();
+      const id = b.dataset.ai, el = $("#" + id);
+      b.disabled = true; b.textContent = "✦ writing…";
+      try {
+        el.value = await aiField(id, el.value, { notes: $("#brief").value, title: $("#title").value, section: $("#category").value, summary: $("#summary").value, story: $("#body").value, ingredients: $("#ingredients").value });
+        el.dispatchEvent(new Event("input"));   // a new title also updates the web address
+      } catch (err) { note("err", err.message); }
+      b.disabled = false; b.textContent = "✦ AI";
+    });
     if (isNew) $("#title").oninput = () => { if (!$("#pid").dataset.touched) $("#pid").value = slug($("#title").value); };
     if (isNew) $("#pid").oninput = () => { $("#pid").dataset.touched = 1; };
     $("#photo").onchange = async e => {
@@ -885,6 +916,88 @@
       if (!confirm("Delete this draft?")) return;
       try { await mailApi(`/message?box=drafts&uid=${d.draftUid}`, { method: "DELETE" }); await mail("drafts"); } catch (e) { note("err", e.message); }
     };
+  }
+
+  // ----- Tools: she gives an idea, the AI builds a small interactive tool for the site's Tools page -----
+  // Same locked-down frame as the site (features.js has the original toolDoc): scripts run, but with no access
+  // to this page and no network.
+  const toolDoc = html => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"><style>body{margin:0;padding:2px;font:16px/1.6 system-ui,sans-serif;color:#2b2b2b}button,input,select,textarea{font:inherit}</style>${html}<script>new ResizeObserver(()=>parent.postMessage({h:document.documentElement.scrollHeight},"*")).observe(document.documentElement)<\/script>`;
+  addEventListener("message", e => { const f = document.getElementById("tprev"); if (f && e.source === f.contentWindow && +e.data?.h) f.style.height = Math.min(3000, Math.max(160, e.data.h + 4)) + "px"; });
+  const TOOL_SCHEMA = { type: "object", required: ["name", "blurb", "icon", "html"], properties: { name: { type: "string", description: "short tool name" },
+    blurb: { type: "string", description: "one sentence for the tool card" }, icon: { type: "string", enum: ICONS },
+    html: { type: "string", description: "the complete tool: HTML with its own <style> and inline <script>" } } };
+  const toolRules = () => `You build small interactive web tools for Arogyaveda, ${site.settings.data.name}'s blog on clinical nutrition, gut health, healthy Indian recipes and the mind. A tool is one self-contained HTML fragment with its own <style> and inline <script>: no external files, fonts, images, libraries or network requests, no localStorage or cookies, no alert or prompt dialogs. Mobile-first and accessible (a label on every input), plain friendly English, Indian context (kg, cm, everyday Indian foods). Colours: deep green #1f3d2f, gold #b8863b, sand #f5ede0, text #2b2b2b; rounded corners, generous spacing. Results update as the reader types or taps. Use only well-established formulas and guidelines and name them in the tool (for example ICMR-NIN, WHO, Mifflin-St Jeor); give ranges and gentle suggestions, never diagnoses or cures, and suggest seeing a doctor or dietitian where it matters.`;
+  let toolDraft = null;   // { idea, name, blurb, icon, html, index? }
+  function toolsTab() {
+    const T = site.tools.data, dis = server.ai ? "" : "disabled";
+    app.innerHTML = `<div id="msg" class="msg" hidden></div>
+      <div class="card ai"><h3>Make a tool with AI</h3>
+        <p class="muted" style="margin:0">Describe a tool for your readers: a calculator, a checker, a planner. The AI builds it, and you try it here before it goes on the site's Tools page.${server.ai ? "" : " <b>The AI writer isn't set up on the server yet (see Connections).</b>"}</p>
+        <label>Your idea</label><textarea id="idea" placeholder="e.g. A daily water calculator: weight, activity and weather in, a glass-by-glass plan out">${esc(toolDraft?.idea || "")}</textarea>
+        <div class="actions"><button class="btn gold" id="mk" ${dis}>✦ Create the tool</button><button class="btn light" id="sug" ${dis}>✦ Suggest ideas</button>
+          <span class="muted">Ideas follow the tool name in the box, or your blog's topics when it's empty.</span></div>
+        <div id="ideas"></div></div>
+      <div id="draft"></div>
+      <div class="card"><h2>Your AI tools on the site</h2>${T.length ? `<table><tbody>${T.map((t, i) => `<tr><td><b>${esc(t.name)}</b><br><span class="muted">${esc(t.blurb)}</span></td>
+        <td style="text-align:right"><button class="btn small light" data-edit="${i}">Edit</button> <button class="btn small light" data-more="${i}" ${dis}>✦ More like this</button> <button class="btn small danger" data-del="${i}">Delete</button></td></tr>`).join("")}</tbody></table>`
+        : `<p class="muted">None yet. The site's built-in tools (plate builder and the others) are always there.</p>`}
+        <p class="muted"><a href="./#/tools" target="_blank">Open the Tools page</a></p></div>`;
+    const busy = (b, text) => { const old = b.textContent; b.disabled = true; b.textContent = text; return () => { b.disabled = false; b.textContent = old; }; };
+    const keep = () => { if ($("#tname")) Object.assign(toolDraft, { name: $("#tname").value.trim(), blurb: $("#tblurb").value.trim(), icon: $("#ticon").value }); };
+    const build = async (b, ask) => {
+      const done = busy(b, "✦ Building… (up to a minute)");
+      try {
+        const t = await ai(toolRules(), ask, TOOL_SCHEMA);
+        toolDraft = { ...toolDraft, ...t, icon: ICONS.includes(t.icon) ? t.icon : "plus" }; drawDraft();
+        note("ok", "Try it below. Check every result before you publish it.");
+      } catch (e) { note("err", e.message); }
+      done();
+    };
+    function drawDraft() {
+      const d = toolDraft, el = $("#draft");
+      if (!d?.html) { el.innerHTML = ""; return; }
+      el.innerHTML = `<div class="card"><h2>${d.index != null ? "Edit tool" : "New tool"}</h2>
+        <div class="row"><div><label>Name</label><input id="tname" value="${esc(d.name)}"></div>
+          <div><label>Icon</label><select id="ticon">${ICONS.map(i => `<option ${i === d.icon ? "selected" : ""}>${i}</option>`).join("")}</select></div></div>
+        <label>Card text</label><input id="tblurb" value="${esc(d.blurb)}">
+        <label>Try it <small>as readers will see it</small></label>
+        <iframe id="tprev" sandbox="allow-scripts" title="Tool preview" style="width:100%;min-height:160px;border:1px dashed #dcc9a6;border-radius:12px;background:#fff" srcdoc="${esc(toolDoc(d.html))}"></iframe>
+        <label>Change something? <small>tell the AI what to fix or add</small></label>
+        <textarea id="tfix" style="min-height:3rem" placeholder="e.g. add a field for age; show the result in cups too"></textarea>
+        <div class="actions"><button class="btn gold small" id="tredo" ${dis}>✦ Change it</button><button class="btn" id="tpub">${d.index != null ? "Save changes" : "Publish to the site"}</button><button class="btn light" id="tdrop">Discard</button></div></div>`;
+      $("#tredo").onclick = () => { const fix = $("#tfix").value.trim(); if (!fix) return note("err", "Write what to change first."); keep();
+        build($("#tredo"), `Here is the tool as it is now:\n${d.html}\n\nChange it like this and keep everything else: ${fix}`); };
+      $("#tdrop").onclick = () => { toolDraft = null; toolsTab(); };
+      $("#tpub").onclick = async () => {
+        keep(); const t = toolDraft, F = site.tools, data = [...F.data];
+        if (!t.name) return note("err", "Give the tool a name.");
+        const tool = { id: t.id || "ai-" + slug(t.name), name: t.name, blurb: t.blurb, icon: t.icon, html: t.html, date: t.date || today() };
+        if (t.index != null) data[t.index] = tool; else { if (data.some(x => x.id === tool.id)) tool.id += "-" + Date.now().toString(36); data.push(tool); }
+        const done = busy($("#tpub"), "Publishing…");
+        try { F.sha = await writeData("tools.js", "AI_TOOLS", { ...F, data }, (t.index != null ? "Edit tool: " : "New tool: ") + tool.name); F.data = data; toolDraft = null; toolsTab(); note("ok", "Published. It shows on the Tools page in a few minutes."); }
+        catch (e) { done(); note("err", e.message); }
+      };
+    }
+    async function suggest(about, b) {
+      const done = busy(b, "✦ Thinking…");
+      try {
+        const r = await ai(toolRules(), `Suggest 6 new tool ideas ${about ? `closely related to "${about}"` : "for the blog's readers, across its topics"}. Avoid these, which exist already: ${T.map(t => t.name).join("; ") || "none"}, plus a plate builder. For each: a short name, and one sentence on what the reader puts in and gets out.`,
+          { type: "object", required: ["ideas"], properties: { ideas: { type: "array", items: { type: "object", properties: { name: { type: "string" }, idea: { type: "string" } } } } } });
+        $("#ideas").innerHTML = r.ideas.map((x, i) => `<button type="button" class="idea" data-i="${i}"><b>${esc(x.name)}</b><br><span>${esc(x.idea)}</span></button>`).join("");
+        app.querySelectorAll(".idea").forEach(el => el.onclick = () => { const x = r.ideas[el.dataset.i]; $("#idea").value = x.name + ": " + x.idea; $("#idea").focus(); });
+      } catch (e) { note("err", e.message); }
+      done();
+    }
+    $("#mk").onclick = () => { const idea = $("#idea").value.trim(); if (!idea) return note("err", "Describe your tool idea first."); toolDraft = { idea }; build($("#mk"), "Build this tool: " + idea); };
+    $("#sug").onclick = () => suggest($("#idea").value.trim().split(/[:\n]/)[0], $("#sug"));
+    app.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { scrollTo(0, 0); suggest(T[b.dataset.more].name, b); });
+    app.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { toolDraft = { ...T[b.dataset.edit], index: +b.dataset.edit }; drawDraft(); $("#draft").scrollIntoView(); });
+    app.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+      const t = T[b.dataset.del]; if (!confirm(`Remove "${t.name}" from the site?`)) return;
+      const F = site.tools, data = F.data.filter(x => x !== t);
+      try { F.sha = await writeData("tools.js", "AI_TOOLS", { ...F, data }, "Delete tool: " + t.name); F.data = data; toolsTab(); note("ok", "Removed."); } catch (e) { note("err", e.message); }
+    });
+    drawDraft();
   }
 
   // ---------- go ----------
