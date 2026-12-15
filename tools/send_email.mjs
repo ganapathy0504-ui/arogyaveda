@@ -1,4 +1,4 @@
-// Every email the site sends, all in the Arogyaveda look, through Brevo (free tier: 300 emails a day):
+// Every email the site sends, all in the Arogyaveda look, through the ganaverse server (Resend), from arogyaveda@ganaverse.com:
 //   newsletter  one story to all subscribers (console: Posts > Email)
 //   reply       her answer to a reader's question (console: Audience > Reply by email)
 //   welcome     a welcome note to each new subscriber (runs on a schedule)
@@ -6,8 +6,7 @@
 // database with the service key. Newsletters already sent are recorded in tools/newsletter-sent.json
 // (no addresses), so a story goes out once unless "force" is chosen.
 //
-// Environment: KIND, ID, FORCE, SITE_URL or REPO, SUPABASE_SERVICE_KEY, BREVO_API_KEY.
-// The sender is settings.js contact.email, which must be a verified sender in Brevo.
+// Environment: KIND, ID, FORCE, SITE_URL or REPO, SUPABASE_SERVICE_KEY, and GitHub's ID token (permissions: id-token: write).
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -82,18 +81,25 @@ export function replyEmail(q, settings, site) {
     text: `${hi}\n\n${q.reply}\n\nYour question: ${q.question}\n\nWith care,\n${settings.name}` };
 }
 
-async function brevo(settings, key, to, m) {
-  const res = await http.fetch("https://api.brevo.com/v3/smtp/email", { method: "POST",
-    headers: { "api-key": key, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ sender: { name: settings.name || "Arogyaveda", email: settings.contact.email }, replyTo: { email: settings.contact.email },
-      to: [{ email: to }], subject: m.subject, htmlContent: m.html, textContent: m.text,
-      ...(m.unsub ? { headers: { "List-Unsubscribe": `<${m.unsub}>` } } : {}) }) });
-  if (!res.ok) console.log("Brevo refused one email:", res.status, (await res.text()).slice(0, 200));
-  await http.sleep(150);
+// Sent through the ganaverse server (Resend). It accepts only this workflow, which proves who it is with GitHub's
+// signed ID token, so there's no mail key here; the server always sends from arogyaveda@ganaverse.com.
+const OUTBOX = process.env.OUTBOX_URL || "https://www.ganaverse.com/api/arogyaveda/outbox";
+async function idToken() {
+  const e = process.env;
+  if (!e.ACTIONS_ID_TOKEN_REQUEST_URL) throw new Error("No GitHub ID token: the workflow needs `permissions: id-token: write`.");
+  const r = await http.fetch(e.ACTIONS_ID_TOKEN_REQUEST_URL + "&audience=ganaverse-arogyaveda", { headers: { Authorization: "Bearer " + e.ACTIONS_ID_TOKEN_REQUEST_TOKEN } });
+  if (!r.ok) throw new Error("GitHub didn't give an ID token: " + r.status);
+  return (await r.json()).value;
+}
+async function deliver(to, m) {
+  const res = await http.fetch(OUTBOX, { method: "POST", headers: { Authorization: "Bearer " + await idToken(), "Content-Type": "application/json" },
+    body: JSON.stringify({ to, subject: m.subject, html: m.html, text: m.text, ...(m.unsub ? { unsub: m.unsub } : {}) }) });
+  if (!res.ok) console.log("The ganaverse server didn't send one email:", res.status, (await res.text()).slice(0, 200));
+  await http.sleep(600); // Resend takes about 2 emails a second
   return res.ok;
 }
 
-export async function run({ kind, id, force, site, settings, posts, serviceKey, brevoKey }) {
+export async function run({ kind, id, force, site, settings, posts, serviceKey }) {
   if (!(settings.contact || {}).email) throw new Error("Set a contact email in Site settings: it's the sender address.");
   const base = ((settings.newsletter || {}).supabaseUrl || "").replace(/\/+$/, "");
   if (!base) throw new Error("The newsletter database isn't connected (Site settings > Newsletter).");
@@ -111,7 +117,7 @@ export async function run({ kind, id, force, site, settings, posts, serviceKey, 
     if (ledger[id] && !force) { console.log(`"${post.title}" was already sent on ${ledger[id].sentAt}. Choose "send again" to repeat.`); return 0; }
     const list = await db("subscribers?select=email,token");
     let sent = 0;
-    for (const s of list) if (await brevo(settings, brevoKey, s.email, newsletterEmail(post, settings, site, s.token))) sent++;
+    for (const s of list) if (await deliver(s.email, newsletterEmail(post, settings, site, s.token))) sent++;
     console.log(`Sent "${post.title}" to ${sent} of ${list.length} subscribers.`);
     if (sent) { ledger[id] = { sentAt: new Date().toISOString(), sent }; fs.writeFileSync(LEDGER, JSON.stringify(ledger, null, 2) + "\n"); }
     return list.length - sent;
@@ -120,7 +126,7 @@ export async function run({ kind, id, force, site, settings, posts, serviceKey, 
     const [q] = await db(`questions?id=eq.${encodeURIComponent(id)}&select=id,name,email,question,reply,replied_at`);
     if (!q || !q.email || !q.reply) throw new Error("That question has no email address or no saved reply.");
     if (q.replied_at && !force) { console.log("This reply was already sent."); return 0; }
-    if (!await brevo(settings, brevoKey, q.email, replyEmail(q, settings, site))) return 1;
+    if (!await deliver(q.email, replyEmail(q, settings, site))) return 1;
     await db(`questions?id=eq.${q.id}`, { method: "PATCH", body: JSON.stringify({ replied_at: new Date().toISOString() }) });
     console.log("Reply sent.");
     return 0;
@@ -129,7 +135,7 @@ export async function run({ kind, id, force, site, settings, posts, serviceKey, 
     const list = await db("subscribers?welcomed=eq.false&select=id,email,token");
     let failed = 0;
     for (const s of list) {
-      if (await brevo(settings, brevoKey, s.email, welcomeEmail(settings, site, s.token))) await db(`subscribers?id=eq.${s.id}`, { method: "PATCH", body: JSON.stringify({ welcomed: true }) });
+      if (await deliver(s.email, welcomeEmail(settings, site, s.token))) await db(`subscribers?id=eq.${s.id}`, { method: "PATCH", body: JSON.stringify({ welcomed: true }) });
       else failed++;
     }
     console.log(`Welcomed ${list.length - failed} new subscriber(s).`);
@@ -140,8 +146,8 @@ export async function run({ kind, id, force, site, settings, posts, serviceKey, 
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(ROOT, "tools", "send_email.mjs")) {
   const env = process.env;
-  if (!env.SUPABASE_SERVICE_KEY || !env.BREVO_API_KEY) { console.log("Email isn't set up yet (SUPABASE_SERVICE_KEY / BREVO_API_KEY). See SETUP.md, Newsletter."); process.exit(env.KIND === "welcome" ? 0 : 1); }
-  for (const k of ["SUPABASE_SERVICE_KEY", "BREVO_API_KEY"]) {
+  if (!env.SUPABASE_SERVICE_KEY) { console.log("Email isn't set up yet (SUPABASE_SERVICE_KEY). See SETUP.md, Newsletter."); process.exit(env.KIND === "welcome" ? 0 : 1); }
+  for (const k of ["SUPABASE_SERVICE_KEY"]) {
     env[k] = env[k].trim();
     if (/\s|•/.test(env[k])) {
       console.error(`The GitHub secret ${k} isn't a single clean key (${env[k].split(/\s+/).length} parts${env[k].includes("•") ? ", and it contains the hidden-dot characters: the masked text was copied, not the key itself" : ""}). Use the copy icon next to the key, then save the secret again.`);
@@ -149,6 +155,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(ROOT, "too
     }
   }
   const settings = vm.runInNewContext(fs.readFileSync(path.join(ROOT, "settings.js"), "utf8") + ";SETTINGS", {});
-  run({ kind: env.KIND, id: env.ID, force: env.FORCE === "true", site: siteUrl(), settings, posts: loadPosts(), serviceKey: env.SUPABASE_SERVICE_KEY, brevoKey: env.BREVO_API_KEY })
+  run({ kind: env.KIND, id: env.ID, force: env.FORCE === "true", site: siteUrl(), settings, posts: loadPosts(), serviceKey: env.SUPABASE_SERVICE_KEY })
     .then(failed => process.exit(failed ? 1 : 0), e => { console.error(e.message); process.exit(1); });
 }

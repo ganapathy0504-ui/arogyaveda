@@ -51,7 +51,7 @@ several platforms, only the first one becomes a blog post.
      | `FB_PAGE_ID` and `FB_PAGE_TOKEN` | from step 3 |
      | `YT_CHANNEL_ID` | from step 4 |
      | `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN` | from step 6 (optional) |
-     | `BREVO_API_KEY`, `SUPABASE_SERVICE_KEY` | newsletter sending, see "Newsletter" (optional) |
+     | `SUPABASE_SERVICE_KEY` | newsletter sending, see "Newsletter" (optional) |
 
 6. **YouTube uploads (optional):** only needed if site posts with a video should also go to
    YouTube.
@@ -114,8 +114,8 @@ In the console:
 - **Mail:** Inbox, Sent and Drafts for arogyaveda@ganaverse.com: read, reply, write, save drafts,
   delete (to Trash). Only mail to or from that address shows; the rest of the support@ mailbox stays
   private. Sending goes through Resend, which already sends for ganaverse.com. Attachments are listed
-  by name; open them in webmail. Newsletter, welcome and question-reply emails go through Brevo and
-  don't appear in Sent.
+  by name; open them in webmail. Newsletter, welcome and question-reply emails go out the same
+  way (from the "Send email" workflow) and don't appear in Sent.
 - **Tools:** she describes a tool idea (a calculator, checker or planner) and the AI builds it. She
   tries it, asks for changes, then publishes it to the site's Tools page (saved in `tools.js`). "Suggest
   ideas" and "More like this" give new ideas related to a tool's name. Tools run in a locked-down frame
@@ -159,17 +159,13 @@ turned off, her console account created, URL + publishable key in settings.js, a
    (The anon key is meant to be public; with step 2's rules it can only add emails. Never paste
    the **service_role** key anywhere.)
 
-**Emails** go through Brevo (free, 300 a day), all in the Arogyaveda design: newsletters (Posts >
-Email), replies to readers' questions (Audience > Reply by email) and an automatic welcome email to
-each new subscriber (every 3 hours). Set up once:
-1. Make the mailbox arogyaveda@ganaverse.com first (above).
-2. Done (Dec 2026): Brevo account created; ganaverse.com is **authenticated** in Brevo (DNS records
-   added in GoDaddy: TXT `brevo-code:…`, CNAMEs `brevo1._domainkey` and `brevo2._domainkey`; the
-   existing SPF and DMARC records were left as they are) and arogyaveda@ganaverse.com is a
-   verified sender.
-3. **SMTP & API > API keys:** create a key. Add it as GitHub secret `BREVO_API_KEY`.
-4. In Supabase **Project Settings > API**, copy the **service_role** key and add it as GitHub secret
-   `SUPABASE_SERVICE_KEY`. It's only ever used by GitHub to read the list; never put it in the site.
+**Emails** go through the ganaverse server (Resend), from arogyaveda@ganaverse.com, all in the
+Arogyaveda design: newsletters (Posts > Email), replies to readers' questions (Audience > Reply by
+email) and an automatic welcome email to each new subscriber (every 3 hours). The "Send email"
+workflow proves itself to the server with GitHub's signed ID token, so there's no mail key to keep.
+Set up once: in Supabase **Project Settings > API**, copy the **service_role** key and add it as
+GitHub secret `SUPABASE_SERVICE_KEY`. It's only ever used by GitHub to read the list; never put it
+in the site. (Brevo was used before Dec 2026; its `BREVO_API_KEY` secret is no longer needed.)
 
 Each story is emailed only once. To resend, run Actions > Send email by hand (kind: newsletter, the
 story id, tick "send again").

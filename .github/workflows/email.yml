@@ -1,8 +1,8 @@
-# Sends the site's emails (all in the Arogyaveda style) through Brevo:
+# Sends the site's emails (all in the Arogyaveda style) through the ganaverse server (Resend), from arogyaveda@ganaverse.com:
 # - started from the admin console: a newsletter (one story to all subscribers) or a reply to a question
 # - every 3 hours: a welcome email to new subscribers
-# Needs secrets SUPABASE_SERVICE_KEY and BREVO_API_KEY (see SETUP.md, "Newsletter"). Without them the
-# scheduled welcome run just skips.
+# Needs secret SUPABASE_SERVICE_KEY (see SETUP.md, "Newsletter"); without it the scheduled welcome run just skips.
+# The server checks GitHub's signed ID token (id-token: write below), so there's no mail key here.
 name: Send email
 
 on:
@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 concurrency:
   group: email
@@ -45,7 +46,6 @@ jobs:
           REPO: ${{ github.repository }}
           SITE_URL: ${{ vars.SITE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
       - name: Remember which stories were sent
         if: always()
         run: |
