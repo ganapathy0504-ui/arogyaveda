@@ -72,6 +72,11 @@ several platforms, only the first one becomes a blog post.
 
 ## Admin console (one place to run everything)
 
+The site lives at **https://www.ganaverse.com/arogyaveda/**. The ganaverse.com server (Render,
+repository ganaverse-site, file `arogyaveda.mjs`) serves the pages from this repository's GitHub Pages
+site, which stays the source: everything below still saves here. The old github.io address sends the
+console to the new one.
+
 The footer has an **Admin console** link (under About). She does everything there: the Dashboard
 (numbers, questions waiting, a setup checklist, recent updates), posts, AI writing, site settings,
 audience, emails. She never needs to open GitHub, Supabase or Brevo herself; those are set up once
@@ -81,17 +86,19 @@ The console is locked: it first asks for her **owner sign-in** (the email and pa
 account in Supabase > Authentication > Users; public sign-ups are off, so nobody else can have one).
 She stays signed in on her own devices until she clicks **Sign out**. To change the password:
 Supabase > Authentication > Users > her account > Reset password.
-Search engines are told to skip the console, and nothing works there without her keys. Sign in once per device with:
+Search engines are told to skip the console. Its keys are kept on the ganaverse.com server, never in her
+browser: the server checks her sign-in on every call. They are set once in **Render > ganaverse >
+Environment** (Connections in the console shows which are set):
 
-1. **GitHub access token:** on GitHub, Settings > Developer settings > Personal access tokens >
+1. `AROGYAVEDA_GITHUB_TOKEN`: on GitHub, Settings > Developer settings > Personal access tokens >
    **Fine-grained tokens** > Generate new token.
    - Repository access: **Only select repositories**, pick the website's repository.
    - Permissions: **Contents: Read and write**, **Actions: Read and write** (the second lets the
      console start newsletter sends).
-   - Expiry: up to a year. When it expires, make a new one and paste it under Connections.
-2. **Groq API key (optional, for "Write with AI"):** at https://console.groq.com/keys, create a key
-   named "admin console" and paste it under Connections. The key is kept only in that browser.
-   Use the console on her own phone or laptop, not on shared computers.
+   - Expiry: up to a year. When it expires, make a new one and replace the value in Render.
+2. `AROGYAVEDA_GROQ_KEY` (for "Write with AI"): at https://console.groq.com/keys, create a key named
+   "arogyaveda console". Optional when the server's `EVIE_API_KEY` is already a Groq key: it is used then.
+3. `AROGYAVEDA_MAIL_PASSWORD` (for Mail): the password of the support@ganaverse.com GoDaddy mailbox.
 
 In the console:
 - **Posts:** new post, edit, delete. "Write with AI" turns her notes (and photo) into a draft in her
@@ -104,7 +111,13 @@ In the console:
   all subscribers.
 - **Audience:** subscribers, readers' questions (with "Write a post" from a question), and the
   most-read stories with their "This helped me" counts.
-- **Connections:** progress of each update ("✓ done" / "✗ failed") and a link to the GitHub secrets.
+- **Mail:** Inbox, Sent and Drafts for arogyaveda@ganaverse.com: read, reply, write, save drafts,
+  delete (to Trash). Only mail to or from that address shows; the rest of the support@ mailbox stays
+  private. Sending goes through Resend, which already sends for ganaverse.com. Attachments are listed
+  by name; open them in webmail. Newsletter, welcome and question-reply emails go through Brevo and
+  don't appear in Sent.
+- **Connections:** progress of each update ("✓ done" / "✗ failed"), which server keys are set, and
+  a link to the GitHub secrets.
 
 Every save is one commit; the site updates and new posts are shared within a few minutes.
 
@@ -114,7 +127,8 @@ Done (Dec 2026): `arogyaveda@ganaverse.com` is a free **alias** of the existing 
 support@ganaverse.com (Email & Office > Email Aliases). Mail to it lands in the support@ inbox, and
 she can choose it as the "From" address when writing. If she later wants a separate inbox, buy one
 more Professional Email seat and delete the alias first.
-- She reads mail at email.godaddy.com, signed in as support@ganaverse.com (or adds the account to the Gmail/Outlook app).
+- She reads and writes it in the console's **Mail** tab. Webmail (email.godaddy.com, as
+  support@ganaverse.com) shows the whole support@ mailbox, so that stays with the site owner.
 - In the console, Site settings > Contact > **Email signature**: copy the Arogyaveda signature and
    paste it into Settings > Signature in GoDaddy webmail.
 

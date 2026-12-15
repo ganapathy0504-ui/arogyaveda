@@ -73,6 +73,7 @@
     <button data-tab="posts">Posts</button>
     <button data-tab="settings">Site settings</button>
     <button data-tab="subscribers">Audience</button>
+    <button data-tab="mail">Mail</button>
     <button data-tab="connections">Connections</button>
     <a class="btn small light" href="./" target="_blank">View site</a>
     <button id="lockBtn" class="btn small light" type="button">Sign out</button>
@@ -82,19 +83,18 @@
 
 <script>
 /* Admin console for Arogyaveda.
-   Everything is saved to the GitHub repository (with her GitHub access token). Each save is a commit,
-   and the "Blog and social sync" workflow then rebuilds the site and shares new posts to social media.
-   Keys are kept only in this browser (localStorage); nothing secret is written into the site. */
+   It runs at www.ganaverse.com/arogyaveda/admin.html. Its keys (GitHub, Groq, the mailbox) are kept on that server,
+   never in this browser: the server checks her sign-in, then makes the call for her (ganaverse-site/arogyaveda.mjs).
+   Each save is a commit to the GitHub repository; the "Blog and social sync" workflow then rebuilds the site
+   and shares new posts to social media. */
 (() => {
   const app = document.getElementById("app");
   const KEY = "arogyaveda-admin";
-  const cfg = Object.assign({ repo: "", token: "", groqKey: "", sbRefresh: "" }, JSON.parse(localStorage.getItem(KEY) || "{}"));
+  if (location.hostname.endsWith(".github.io")) return location.replace("https://www.ganaverse.com/arogyaveda/admin.html");
+  const API = "/api/arogyaveda";
+  const cfg = Object.assign({ sbRefresh: "" }, JSON.parse(localStorage.getItem(KEY) || "{}"));
   const saveCfg = () => localStorage.setItem(KEY, JSON.stringify(cfg));
-  // On GitHub Pages the address tells us the repository: <owner>.github.io/<repo>/
-  if (!cfg.repo && location.hostname.endsWith(".github.io")) {
-    const owner = location.hostname.split(".")[0], first = location.pathname.split("/")[1];
-    cfg.repo = owner + "/" + (first && first !== "admin.html" ? first : location.hostname);
-  }
+  if (cfg.token || cfg.groqKey) { delete cfg.repo; delete cfg.token; delete cfg.groqKey; saveCfg(); }   // keys once kept here now live on the server
 
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const $ = s => app.querySelector(s);
@@ -107,19 +107,18 @@
   // ---------- GitHub ----------
   const b64 = bytes => { let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
   const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
+  const offline = "You're signed out, or the server can't be reached. Reload the page.";
   async function gh(path, opts = {}) {
-    const r = await fetch("https://api.github.com/repos/" + cfg.repo + path, Object.assign({}, opts, {
-      headers: { Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(opts.body ? { "Content-Type": "application/json" } : {}) } }));
+    const r = await asOwner(API + "/github" + path, { ...opts, headers: opts.body ? { "Content-Type": "application/json" } : {} });
+    if (!r) throw new Error(offline);
     if (!r.ok && r.status !== 404) {
       const j = await r.json().catch(() => ({}));
-      throw new Error(r.status === 401 ? "GitHub didn't accept the access token. Paste the whole token (it starts with github_pat_), or make a new one if it expired." :
-        r.status === 403 ? "The GitHub token isn't allowed to do this. It needs Contents: Read and write (and Actions: Read)." :
+      throw new Error(r.status === 403 ? "The GitHub token on the server isn't allowed to do this. It needs Contents and Actions: Read and write." :
         r.status === 409 ? "Someone else changed this file at the same moment. Reload and try again." :
-        "GitHub error " + r.status + (j.message ? ": " + j.message : ""));
+        j.message || "GitHub error " + r.status);
     }
     return r;
   }
-  // shortcut: the contents API returns file text only up to 1 MB; posts.js would need ~1,000 long posts to reach that.
   async function readFile(path) {
     const r = await gh("/contents/" + path);
     if (r.status === 404) return null;
@@ -160,10 +159,10 @@
   const TEXT_MODELS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"];
   let groqModel = null;
   async function groqCall(path, body) {
-    const r = await fetch(GROQ + path, { method: body ? "POST" : "GET", body: body && JSON.stringify(body),
-      headers: { Authorization: "Bearer " + cfg.groqKey, ...(body ? { "Content-Type": "application/json" } : {}) } });
+    const r = await asOwner(API + "/ai" + path, { method: body ? "POST" : "GET", body: body && JSON.stringify(body), headers: body ? { "Content-Type": "application/json" } : {} });
+    if (!r) throw new Error(offline);
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(r.status === 401 ? "The Groq API key wasn't accepted. Check it under Connections." : "AI error " + r.status + (j.error?.message ? ": " + j.error.message : ""));
+    if (!r.ok) throw new Error(j.message || "AI error " + r.status + (j.error?.message ? ": " + j.error.message : ""));
     return j;
   }
   async function ai(system, text, schema, photo) {
@@ -253,32 +252,6 @@
     site = { posts, settings, published: pub ? JSON.parse(pub.text || "{}") : {} };
   }
 
-  function login(error) {
-    document.getElementById("tabs").classList.add("hidden");
-    app.innerHTML = `<div class="card login">
-      <h1>Connect to GitHub</h1>
-      <p class="muted">The console saves straight to the website's GitHub repository. SETUP.md ("Admin console") shows how to make the access token.</p>
-      <div id="msg" class="msg err" ${error ? "" : "hidden"}>${esc(error)}</div>
-      <label>GitHub repository <small>like yourname/arogyaveda</small></label>
-      <input id="repo" value="${esc(cfg.repo)}" autocomplete="off">
-      <label>GitHub access token</label>
-      <input id="token" type="password" value="${esc(cfg.token)}" autocomplete="off">
-      <label>Groq API key <small>optional, for the AI writer · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get a free key</a></small></label>
-      <input id="ckey" type="password" value="${esc(cfg.groqKey)}" autocomplete="off">
-      <p class="muted">Kept only in this browser, and you stay signed in. Use the console on your own device.</p>
-      <div class="actions"><button class="btn" id="go">Open the console</button></div>
-    </div>`;
-    $("#go").onclick = async () => {
-      cfg.repo = $("#repo").value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/$/, "");
-      cfg.token = $("#token").value.trim(); cfg.groqKey = $("#ckey").value.trim();
-      if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo) || !cfg.token) return note("err", "Fill in the repository (owner/name) and the token.");
-      $("#go").disabled = true; note("info", "Connecting…");
-      try {
-        await loadSite(); saveCfg(); start();
-      } catch (e) { $("#go").disabled = false; note("err", e.message); }
-    };
-  }
-
   // Owner lock: nothing of the console shows until she signs in with her own account (checked by
   // Supabase; public sign-ups are off, so no one else has an account). The sign-in is remembered on this device.
   function lock(error) {
@@ -299,7 +272,20 @@
       catch (err) { $("#lgo").disabled = false; note("err", err.message); }
     };
   }
-  function proceed() { if (cfg.repo && cfg.token) loadSite().then(start, e => login(e.message)); else login(); }
+  let server = {};   // what the server has set up: { repo, address, github, ai, mail }
+  async function proceed() {
+    app.innerHTML = `<div class="card"><p class="muted">Loading…</p></div>`;
+    try {
+      const r = await asOwner(API + "/status");
+      if (!r) return lock();
+      if (!r.ok) throw new Error("The ganaverse.com server didn't answer (error " + r.status + ").");
+      server = await r.json();
+      await loadSite(); start();
+    } catch (e) {
+      app.innerHTML = `<div class="card login"><h1>Couldn't open the console</h1><div class="msg err">${esc(e.message)}</div><div class="actions"><button class="btn" id="retry">Try again</button></div></div>`;
+      $("#retry").onclick = proceed;
+    }
+  }
   document.getElementById("lockBtn").onclick = () => { sbSignOut(); sbToken = ""; site = null; lock(); };
 
   function start() {
@@ -310,7 +296,7 @@
   function show(t) {
     tab = t;
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
-    ({ dashboard, posts: postsList, settings: settingsForm, subscribers, connections })[t]();
+    ({ dashboard, posts: postsList, settings: settingsForm, subscribers, mail: () => mail(), connections })[t]();
     scrollTo(0, 0);
   }
 
@@ -372,10 +358,10 @@
       <button class="btn small light" id="back">← All posts</button>
       <div class="card ai" style="margin-top:1rem">
         <h3>Write with AI</h3>
-        <p class="muted" style="margin:0">Jot down your notes, points or recipe. The AI drafts the post in your voice below; you can edit everything before saving.${cfg.groqKey ? "" : " <b>Add your Groq API key under Connections to use this (<a href='https://console.groq.com/keys' target='_blank' rel='noopener'>get a free key</a>).</b>"}</p>
+        <p class="muted" style="margin:0">Jot down your notes, points or recipe. The AI drafts the post in your voice below; you can edit everything before saving.${server.ai ? "" : " <b>The AI writer isn't set up on the server yet (see Connections).</b>"}</p>
         <label>Your notes</label>
         <textarea id="brief" placeholder="e.g. Why I soak ragi overnight: easier to digest, more iron absorbed, my mother's ragi dosa recipe…">${esc(brief)}</textarea>
-        <div class="actions"><button class="btn gold" id="ai" ${cfg.groqKey ? "" : "disabled"}>✦ Write the post</button><span class="muted">If you add a photo below first, the AI looks at it too.</span></div>
+        <div class="actions"><button class="btn gold" id="ai" ${server.ai ? "" : "disabled"}>✦ Write the post</button><span class="muted">If you add a photo below first, the AI looks at it too.</span></div>
       </div>
       <div class="card">
         <h2>${isNew ? "New post" : "Edit post"}</h2>
@@ -410,7 +396,7 @@
       </div>
       <div class="card">
         <h2>தமிழ் version <small class="muted" style="font-family:Inter,sans-serif;font-size:.85rem">optional; readers can switch language on the story</small></h2>
-        <div class="actions" style="margin-top:0"><button class="btn gold small" id="tamil" ${cfg.groqKey ? "" : "disabled"}>✦ Translate to Tamil</button><span class="muted">Translates the English above. Please read it through before publishing.</span></div>
+        <div class="actions" style="margin-top:0"><button class="btn gold small" id="tamil" ${server.ai ? "" : "disabled"}>✦ Translate to Tamil</button><span class="muted">Translates the English above. Please read it through before publishing.</span></div>
         <label>Tamil title</label><input id="taTitle" lang="ta" value="${esc(p.ta?.title)}">
         <label>Tamil summary</label><textarea id="taSummary" lang="ta" style="min-height:4rem">${esc(p.ta?.summary)}</textarea>
         <label>Tamil story</label><textarea id="taBody" lang="ta" class="tall">${esc(p.ta?.body)}</textarea>
@@ -635,17 +621,18 @@
   }
   const sbSignIn = (email, password) => sbToken_("password", { email, password });
   function sbSignOut() { sbToken = ""; cfg.sbRefresh = ""; saveCfg(); }
-  // Fetch from the database as her; renews the sign-in when it has expired. Returns null when not signed in.
-  async function sbFetch(path, opts = {}) {
-    const c = sbConf(); if (!c) return null;
+  // Calls as her (the database, or the ganaverse.com server); renews the sign-in when it has expired.
+  // Returns null when she isn't signed in.
+  async function asOwner(url, opts = {}) {
     for (let tries = 0; tries < 2; tries++) {
       if (!sbToken) { if (!cfg.sbRefresh) return null; try { await sbToken_("refresh_token", { refresh_token: cfg.sbRefresh }); } catch { sbSignOut(); return null; } }
-      const r = await fetch(c.base + "/rest/v1/" + path, { ...opts, headers: { apikey: c.anon, Authorization: "Bearer " + sbToken, ...(opts.body ? { "Content-Type": "application/json" } : {}) } }).catch(() => null);
+      const r = await fetch(url, { ...opts, headers: { ...opts.headers, Authorization: "Bearer " + sbToken } }).catch(() => null);
       if (r && r.status === 401) { sbToken = ""; continue; }
       return r;
     }
     return null;
   }
+  const sbFetch = (path, opts = {}) => { const c = sbConf(); return c ? asOwner(c.base + "/rest/v1/" + path, { ...opts, headers: { apikey: c.anon, ...(opts.body ? { "Content-Type": "application/json" } : {}) } }) : null; };
   const signInCard = (title, then) => {
     app.innerHTML = `<div class="card login"><h2>${title}</h2><div id="msg" class="msg" hidden></div>
       <p class="muted">Sign in once with the console's audience account (SETUP.md, "Newsletter"). You'll stay signed in on this device.</p>
@@ -780,7 +767,7 @@
           ${check(C.email, "Contact email", "settings")}${check(C.location, "Location", "settings")}
           ${check(so.instagram, "Instagram link", "settings")}${check(so.facebook, "Facebook link", "settings")}${check(so.youtube, "YouTube link", "settings")}
           ${check(sbConf(), "Newsletter and questions connected", "settings")}${check(sbConf() && cfg.sbRefresh, "Signed in to audience data", "subscribers")}
-          ${check(cfg.groqKey, "AI writer key", "connections")}${check(S.booking, "Booking link (optional)", "settings")}
+          ${check(server.ai, "AI writer", "connections")}${check(server.mail, "Mailbox", "connections")}${check(S.booking, "Booking link (optional)", "settings")}
         </ul></div>
       </div>
       <div class="card"><h2>Recent updates</h2><div id="runs" class="muted">Loading…</div>
@@ -805,29 +792,106 @@
     app.innerHTML = `<div id="msg" class="msg" hidden></div>
       <div class="card"><h2>Publishing activity</h2><div id="runs" class="muted">Loading…</div>
         <p class="muted">Each save starts an update: the website is rebuilt, then new posts are shared to social media. A red ✗ means something failed; open it on GitHub to see why.</p></div>
-      <div class="card"><h2>Keys in this browser</h2>
-        <label>GitHub repository</label><input id="repo" value="${esc(cfg.repo)}">
-        <label>GitHub access token</label><input id="token" type="password" value="${esc(cfg.token)}">
-        <label>Groq API key <small>for the AI writer · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get a free key</a></small></label><input id="ckey" type="password" value="${esc(cfg.groqKey)}">
-        <div class="actions"><button class="btn" id="keep">Save</button><button class="btn danger" id="forget">Sign out and forget keys</button></div>
+      <div class="card"><h2>Keys on the server</h2>
+        <p>The console's keys are kept on the ganaverse.com server, never in this browser. They are set in Render › ganaverse › Environment:</p>
+        <ul style="list-style:none;padding:0;margin:0;line-height:2">
+          <li>${server.github ? "✅" : "⬜"} GitHub access token <code>AROGYAVEDA_GITHUB_TOKEN</code></li>
+          <li>${server.ai ? "✅" : "⬜"} Groq API key <code>AROGYAVEDA_GROQ_KEY</code> · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get a free key</a></li>
+          <li>${server.mail ? "✅" : "⬜"} Mailbox password <code>AROGYAVEDA_MAIL_PASSWORD</code>, for ${esc(server.address)}</li>
+        </ul>
       </div>
       <div class="card"><h2>Social media accounts</h2>
         <p>Posting to Instagram, Facebook and YouTube uses access tokens kept as GitHub secrets, never in the website. Set them up once with SETUP.md, then add or change them here:</p>
-        <a class="btn light" target="_blank" rel="noopener" href="https://github.com/${esc(cfg.repo)}/settings/secrets/actions">Open GitHub secrets</a>
+        <a class="btn light" target="_blank" rel="noopener" href="https://github.com/${esc(server.repo)}/settings/secrets/actions">Open GitHub secrets</a>
       </div>`;
-    $("#keep").onclick = async () => {
-      cfg.repo = $("#repo").value.trim(); cfg.token = $("#token").value.trim(); cfg.groqKey = $("#ckey").value.trim();
-      try { await loadSite(); saveCfg(); note("ok", "Saved."); } catch (e) { note("err", e.message); }
-    };
-    $("#forget").onclick = () => { localStorage.removeItem(KEY); sessionStorage.removeItem("arogyaveda-sb"); location.reload(); };
     $("#runs").innerHTML = await runsHtml(6);
+  }
+
+  // ----- Mail: arogyaveda@ganaverse.com -----
+  // The server reads the mailbox; only mail to or from this address shows. Sending goes out from it too.
+  const BOXES = { inbox: "Inbox", sent: "Sent", drafts: "Drafts" };
+  let mailBox = "inbox";
+  async function mailApi(path, opts = {}) {
+    const r = await asOwner(API + "/mail" + path, opts.body ? { ...opts, headers: { "Content-Type": "application/json" } } : opts);
+    if (!r) throw new Error(offline);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.message || "Mail error " + r.status);
+    return j;
+  }
+  const when = d => d ? new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) : "";
+  async function mail(box = mailBox) {
+    mailBox = box;
+    app.innerHTML = `<div id="msg" class="msg" hidden></div><div class="card">
+      <div class="actions" style="margin-top:0">${Object.entries(BOXES).map(([k, n]) => `<button class="btn small ${k === box ? "" : "light"}" data-box="${k}">${n}</button>`).join("")}
+        <button class="btn gold small" id="compose">✎ New email</button></div>
+      <p class="muted" style="margin:.4rem 0">${esc(server.address)}</p>
+      <div id="mlist" class="muted">Loading…</div></div>`;
+    app.querySelectorAll("[data-box]").forEach(b => b.onclick = () => mail(b.dataset.box));
+    $("#compose").onclick = () => compose({});
+    let list; try { list = (await mailApi("?box=" + box)).messages; } catch (e) { const el = $("#mlist"); if (el && mailBox === box) el.textContent = e.message; return; }
+    const el = $("#mlist"); if (!el || mailBox !== box) return;
+    el.classList.remove("muted");
+    el.innerHTML = list.length ? `<table><tbody>${list.map(m => `<tr data-uid="${m.uid}" style="cursor:pointer${m.seen ? "" : ";font-weight:700"}">
+      <td>${esc(box === "inbox" ? m.from : "To " + m.to)}</td><td>${esc(m.subject)}</td><td class="hide-sm" style="white-space:nowrap">${esc(when(m.date))}</td></tr>`).join("")}</tbody></table>`
+      : `<p class="muted">No emails here.</p>`;
+    el.querySelectorAll("[data-uid]").forEach(tr => tr.onclick = () => openMail(box, tr.dataset.uid));
+  }
+  async function openMail(box, uid) {
+    app.innerHTML = `<div class="card"><p class="muted">Loading…</p></div>`;
+    let m; try { m = await mailApi(`/message?box=${box}&uid=${uid}`); } catch (e) { await mail(box); return note("err", e.message); }
+    if (box === "drafts") return compose({ to: m.to, subject: m.subject, text: m.text, draftUid: m.uid });
+    // The email's own HTML runs in a locked-down frame: no scripts, and no outside pictures until she asks.
+    const frame = pics => `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" style="width:100%;height:65vh;border:1px solid #e5dccb;border-radius:10px;background:#fff" srcdoc="${esc(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:${pics ? " https:" : ""}"><base target="_blank">` + m.html)}"></iframe>`;
+    app.innerHTML = `<div id="msg" class="msg" hidden></div><div class="card">
+      <div class="actions" style="margin-top:0"><button class="btn small light" id="back">← ${BOXES[box]}</button>
+        ${box === "inbox" ? `<button class="btn small" id="reply">Reply</button>` : ""}<button class="btn small danger" id="del">Delete</button></div>
+      <h2>${esc(m.subject || "(no subject)")}</h2>
+      <p class="muted" style="margin-top:0">From ${esc(m.from)}<br>To ${esc(m.to)}<br>${esc(when(m.date))}</p>
+      <div id="mbody">${m.html ? frame(false) + `<p class="muted"><a href="#" id="pics">Show pictures</a> (this can tell the sender you opened it)</p>` : `<div style="white-space:pre-wrap">${esc(m.text)}</div>`}</div>
+      ${m.attachments.length ? `<p class="muted">Attachments, to open in webmail: ${m.attachments.map(esc).join(", ")}</p>` : ""}</div>`;
+    $("#back").onclick = () => mail(box);
+    const pics = $("#pics"); if (pics) pics.onclick = e => { e.preventDefault(); $("#mbody").innerHTML = frame(true); };
+    const reply = $("#reply"); if (reply) reply.onclick = () => compose({ to: m.replyTo, subject: /^re:/i.test(m.subject) ? m.subject : "Re: " + m.subject,
+      inReplyTo: m.messageId, references: m.references, text: `\n\nOn ${when(m.date)}, ${m.from} wrote:\n` + m.text.split("\n").map(l => "> " + l).join("\n") });
+    $("#del").onclick = async () => {
+      if (!confirm("Move this email to Trash?")) return;
+      try { await mailApi(`/message?box=${box}&uid=${uid}`, { method: "DELETE" }); await mail(box); note("ok", "Moved to Trash."); } catch (e) { note("err", e.message); }
+    };
+  }
+  function compose(d) {
+    app.innerHTML = `<div id="msg" class="msg" hidden></div><div class="card">
+      <h2>${d.draftUid ? "Draft" : d.inReplyTo ? "Reply" : "New email"}</h2>
+      <p class="muted" style="margin-top:0">From Ghayathri Ganapathy &lt;${esc(server.address)}&gt;</p>
+      <label>To</label><input id="mto" value="${esc(d.to || "")}" placeholder="name@example.com" autocomplete="email">
+      <label>Subject</label><input id="msub" value="${esc(d.subject || "")}">
+      <label>Message</label><textarea id="mtext" rows="14">${esc(d.text || "")}</textarea>
+      <div class="actions"><button class="btn" id="msend">Send</button><button class="btn light" id="mdraft">Save draft</button><button class="btn light" id="mcancel">Cancel</button>
+        ${d.draftUid ? `<button class="btn danger" id="mdel">Delete draft</button>` : ""}</div></div>`;
+    const data = () => ({ ...d, to: $("#mto").value.trim(), subject: $("#msub").value.trim(), text: $("#mtext").value });
+    const busy = on => app.querySelectorAll(".actions button").forEach(b => b.disabled = on);
+    $("#mcancel").onclick = () => mail();
+    $("#msend").onclick = async () => {
+      if (!data().to) return note("err", "Fill in who it's to.");
+      busy(true); note("info", "Sending…");
+      try { const r = await mailApi("/send", { method: "POST", body: JSON.stringify(data()) }); await mail("sent"); note("ok", r.filed ? "Sent." : "Sent. (The copy for the Sent folder couldn't be saved.)"); }
+      catch (e) { busy(false); note("err", e.message); }
+    };
+    $("#mdraft").onclick = async () => {
+      busy(true);
+      try { d.draftUid = (await mailApi("/draft", { method: "POST", body: JSON.stringify(data()) })).uid; note("ok", "Draft saved."); } catch (e) { note("err", e.message); }
+      busy(false);
+    };
+    const del = $("#mdel"); if (del) del.onclick = async () => {
+      if (!confirm("Delete this draft?")) return;
+      try { await mailApi(`/message?box=drafts&uid=${d.draftUid}`, { method: "DELETE" }); await mail("drafts"); } catch (e) { note("err", e.message); }
+    };
   }
 
   // ---------- go ----------
   (async () => {
     app.innerHTML = `<div class="card"><p class="muted">Loading…</p></div>`;
     try { pubSettings = new Function(await (await fetch("settings.js", { cache: "no-store" })).text() + ";return SETTINGS;")(); } catch {}
-    if (!sbConf()) return proceed();   // database not connected yet: nothing to sign in with
+    if (!sbConf()) { app.innerHTML = `<div class="card"><p>The owner sign-in isn't set up: settings.js has no newsletter.supabaseUrl.</p></div>`; return; }
     if (cfg.sbRefresh) { try { await sbToken_("refresh_token", { refresh_token: cfg.sbRefresh }); return proceed(); } catch { sbSignOut(); } }
     lock();
   })();
