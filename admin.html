@@ -824,17 +824,40 @@
       <div class="card"><h2>Publishing activity</h2><div id="runs" class="muted">Loading…</div>
         <p class="muted">Each save starts an update: the website is rebuilt, then new posts are shared to social media. A red ✗ means something failed; open it on GitHub to see why.</p></div>
       <div class="card"><h2>Keys on the server</h2>
-        <p>The console's keys are kept on the ganaverse.com server, never in this browser. They are set in Render › ganaverse › Environment:</p>
+        <p>The console's keys are kept on the ganaverse.com server, never in this browser.</p>
         <ul style="list-style:none;padding:0;margin:0;line-height:2">
           <li>${server.github ? "✅" : "⬜"} GitHub access token <code>AROGYAVEDA_GITHUB_TOKEN</code></li>
-          <li>${server.ai ? "✅" : "⬜"} Groq API key <code>AROGYAVEDA_GROQ_KEY</code> · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get a free key</a></li>
+          <li>${server.ai ? "✅" : "⬜"} Groq API key, for the ✦ AI buttons${server.aiSaved ? " (saved below)" : ""}</li>
           <li>${server.mail ? "✅" : "⬜"} Mailbox password <code>AROGYAVEDA_MAIL_PASSWORD</code>, for ${esc(server.address)}</li>
         </ul>
+        <h3 style="margin-bottom:.3rem">Groq key for the AI writer</h3>
+        <p class="muted" style="margin-top:0">Get a free key at <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> (Create API Key, then the copy button), paste it here and press Save. It's checked with Groq and kept on the server; it's never shown again.</p>
+        <form id="gform" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+          <input id="gkey" type="password" autocomplete="off" spellcheck="false" placeholder="${server.aiSaved ? "Saved. Paste a new key to replace it" : "gsk_…"}" style="flex:1;min-width:14rem" aria-label="Groq API key">
+          <button class="btn" id="gsave">Save</button>${server.aiSaved ? `<button type="button" class="btn light" id="gdel">Remove</button>` : ""}
+        </form>
+        <p class="muted">The GitHub token and mailbox password are set in Render › ganaverse › Environment.</p>
       </div>
       <div class="card"><h2>Social media accounts</h2>
         <p>Posting to Instagram, Facebook and YouTube uses access tokens kept as GitHub secrets, never in the website. Set them up once with SETUP.md, then add or change them here:</p>
         <a class="btn light" target="_blank" rel="noopener" href="https://github.com/${esc(server.repo)}/settings/secrets/actions">Open GitHub secrets</a>
       </div>`;
+    const keyCall = async (method, body) => {
+      const r = await asOwner(API + "/keys/groq", { method, body: body && JSON.stringify(body), headers: body ? { "Content-Type": "application/json" } : {} });
+      if (!r) throw new Error(offline);
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.message || "Error " + r.status);
+      server = await (await asOwner(API + "/status")).json(); groqModel = null;
+    };
+    $("#gform").onsubmit = async e => {
+      e.preventDefault(); const k = $("#gkey").value.trim(); if (!k) return note("err", "Paste the key first.");
+      $("#gsave").disabled = true; note("info", "Checking the key with Groq…");
+      try { await keyCall("PUT", { key: k }); await connections(); note("ok", "Groq key saved. The ✦ AI buttons are on."); }
+      catch (err) { $("#gsave").disabled = false; note("err", err.message); }
+    };
+    const gdel = $("#gdel"); if (gdel) gdel.onclick = async () => {
+      if (!confirm("Remove the saved Groq key? The ✦ AI buttons will stop working.")) return;
+      try { await keyCall("DELETE"); await connections(); note("ok", "Groq key removed."); } catch (err) { note("err", err.message); }
+    };
     $("#runs").innerHTML = await runsHtml(6);
   }
 
@@ -889,18 +912,47 @@
       try { await mailApi(`/message?box=${box}&uid=${uid}`, { method: "DELETE" }); await mail(box); note("ok", "Moved to Trash."); } catch (e) { note("err", e.message); }
     };
   }
+  // ✦ AI in the email form: writes or polishes the subject and message in her voice. A reply keeps the quoted email below.
+  const mailVoice = () => `You write emails for ${site.settings.data.name}, a clinical nutrition student who runs the blog Arogyaveda, sent from ${server.address}. Write in her voice: first person, warm, polite, plain-spoken and brief, in simple English with an Indian context. Plain text only: no markdown, no emojis, no placeholders like [Name]; use the person's name only if it's given. End with "Warm regards," and her name on the next line. Never invent facts, prices, dates, links or promises she hasn't given; for health questions give only general guidance and suggest seeing a doctor or dietitian.`;
+  const QUOTE = /(?:^|\n)\s*On [^\n]* wrote:\n/;  // the box drops a leading blank line, so the quote may start the text
+  async function aiMail(d, cur, notes) {
+    const i = cur.text.search(QUOTE), own = i < 0 ? cur.text : cur.text.slice(0, i), quoted = i < 0 ? "" : cur.text.slice(i);
+    const out = await ai(mailVoice(), (d.inReplyTo ? "Write my reply to the email quoted below." : "Write a new email.") +
+      `\nTo: ${cur.to || "(not filled in yet)"}\nSubject so far: ${cur.subject || "(empty)"}` +
+      (notes.trim() ? `\nWhat I want to say: ${notes}` : "") +
+      (own.trim() ? `\nMy draft so far (improve it, keep my meaning):\n${own}` : "") +
+      (quoted ? `\n\nThe email I'm replying to:${quoted.slice(0, 6000)}` : ""),
+      { type: "object", required: ["subject", "text"], properties: { subject: { type: "string", description: "a short subject line" }, text: { type: "string", description: "the email body only, without the quoted email" } } });
+    return { subject: String(out.subject).replace(/[\r\n]+/g, " ").trim(), text: String(out.text).trim() + (quoted ? "\n\n" + quoted.replace(/^\s+/, "") : "") };
+  }
   function compose(d) {
     app.innerHTML = `<div id="msg" class="msg" hidden></div><div class="card">
       <h2>${d.draftUid ? "Draft" : d.inReplyTo ? "Reply" : "New email"}</h2>
       <p class="muted" style="margin-top:0">From Ghayathri Ganapathy &lt;${esc(server.address)}&gt;</p>
       <label>To</label><input id="mto" value="${esc(d.to || "")}" placeholder="name@example.com" autocomplete="email">
-      <label>Subject</label><input id="msub" value="${esc(d.subject || "")}">
-      <label>Message</label><textarea id="mtext" rows="14">${esc(d.text || "")}</textarea>
+      <label>Tell the AI what to say <span class="muted">(optional)</span></label>
+      <div style="display:flex;gap:.5rem;align-items:center"><input id="mnotes" placeholder="${d.inReplyTo ? "e.g. thank her, and say I'll write about this next week" : "e.g. invite her to try the free tools, and thank her for subscribing"}" style="flex:1">
+        <button type="button" class="btn light" id="mai" ${server.ai ? "" : "disabled"}>✦ Write with AI</button></div>
+      <label>Subject <button type="button" class="aifield" data-mai="subject" title="Write the subject with AI" ${server.ai ? "" : "disabled"}>✦ AI</button></label><input id="msub" value="${esc(d.subject || "")}">
+      <label>Message <button type="button" class="aifield" data-mai="text" title="Write or polish the message with AI" ${server.ai ? "" : "disabled"}>✦ AI</button></label><textarea id="mtext" rows="14">${esc(d.text || "")}</textarea>
+      ${server.ai ? "" : `<p class="muted">The AI writer isn't set up on the server yet (see Connections).</p>`}
       <div class="actions"><button class="btn" id="msend">Send</button><button class="btn light" id="mdraft">Save draft</button><button class="btn light" id="mcancel">Cancel</button>
         ${d.draftUid ? `<button class="btn danger" id="mdel">Delete draft</button>` : ""}</div></div>`;
     const data = () => ({ ...d, to: $("#mto").value.trim(), subject: $("#msub").value.trim(), text: $("#mtext").value });
     const busy = on => app.querySelectorAll(".actions button").forEach(b => b.disabled = on);
     $("#mcancel").onclick = () => mail();
+    const aiBtns = [$("#mai"), ...app.querySelectorAll("[data-mai]")];
+    const runAi = async (btn, want) => {
+      const label = btn.textContent; aiBtns.forEach(b => b.disabled = true); btn.textContent = "✦ writing…";
+      try {
+        const out = await aiMail(d, data(), $("#mnotes").value);
+        if (want !== "text" && (want === "subject" || !$("#msub").value.trim() || !d.inReplyTo)) $("#msub").value = out.subject;
+        if (want !== "subject") $("#mtext").value = out.text;
+      } catch (e) { note("err", e.message); }
+      aiBtns.forEach(b => b.disabled = false); btn.textContent = label;
+    };
+    $("#mai").onclick = () => runAi($("#mai"), "both");
+    app.querySelectorAll("[data-mai]").forEach(b => b.onclick = e => { e.preventDefault(); runAi(b, b.dataset.mai); });
     $("#msend").onclick = async () => {
       if (!data().to) return note("err", "Fill in who it's to.");
       busy(true); note("info", "Sending…");
