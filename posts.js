@@ -5,6 +5,50 @@
 // ingredients and steps (recipes), instagram (link to the post it came from), share: false (keep off social media).
 const POSTS = [
   {
+    "date": "2026-12-15",
+    "ai": true,
+    "nutrition": {
+      "per": "serving",
+      "kcal": 904,
+      "protein": 19.8,
+      "carbs": 160.5,
+      "fat": 19.4,
+      "fibre": 7.9,
+      "iron": 2.3,
+      "calcium": 232
+    },
+    "id": "understanding-small-intestinal-bacterial-overgrowth-sibo-and",
+    "title": "Understanding Small Intestinal Bacterial Overgrowth (SIBO) and Simple Dietary Steps",
+    "category": "Gut Health",
+    "summary": "A brief guide to what SIBO is, why it matters, and three practical dietary adjustments that can help manage symptoms while you seek professional advice.",
+    "body": "Small Intestinal Bacterial Overgrowth, or SIBO, occurs when the normal balance of bacteria in the small intestine is disrupted and the numbers rise beyond what the gut is designed to handle. This overgrowth can lead to excess fermentation of carbohydrates, producing gases that cause bloating, abdominal discomfort, and irregular bowel movements such as constipation or diarrhea. While the condition is not a diagnosis I make, many people who experience these symptoms find it useful to explore whether SIBO might be a contributing factor.\n\nWhy does SIBO matter? The small intestine is primarily responsible for nutrient absorption, and it normally hosts a relatively low bacterial load compared to the colon. When that balance shifts, the bacteria begin to break down carbohydrates that should be absorbed higher up, creating short‑chain fatty acids and gases like hydrogen and methane. These by‑products can irritate the intestinal lining, alter motility, and trigger the uncomfortable symptoms many of us know all too well. Testing for SIBO usually involves a breath test administered by a qualified practitioner, and the results guide any further treatment.\n\nIf you suspect SIBO, three dietary adjustments often help reduce the fermentable substrate that feeds excess bacteria:\n\n1. **Low‑FODMAP choices** – FODMAPs are short‑chain carbohydrates that are poorly absorbed in the small intestine and readily fermented by bacteria. Reducing foods such as onions, garlic, wheat, legumes, and certain fruits can lower the amount of fermentable material available. A simple way to start is to limit these foods for two weeks and observe any change in symptoms.\n\n2. **Timed meals** – Eating smaller, more frequent meals and allowing at least three to four hours between larger meals gives the migrating motor complex a chance to clear residual food and bacteria from the small intestine. This “gut rest” can be especially helpful for those who notice worsening symptoms after large, carbohydrate‑rich meals.\n\n3. **Probiotic‑rich options** – While the evidence is still evolving, some people find benefit from incorporating modest amounts of probiotic foods such as homemade curd, kefir, or fermented pickles. Choose strains that are well‑studied for gut health, and keep portions small to avoid adding excess fermentable carbs.\n\nRemember, dietary changes are a supportive measure, not a cure. If you experience persistent bloating, gas, or irregular bowel habits, it is important to seek professional testing and guidance. A gastroenterologist or a registered dietitian can help confirm whether SIBO is present and tailor a management plan that fits your individual needs. In the meantime, gentle adjustments to your diet may provide some relief as you work toward better gut comfort.",
+    "ingredients": [
+      "1 cup basmati rice",
+      "1 cup water",
+      "1 tbsp olive oil",
+      "1/2 cup diced carrots",
+      "1/2 cup diced zucchini",
+      "1/2 cup chopped spinach",
+      "1 tsp grated ginger",
+      "1 tbsp fresh coriander leaves",
+      "Salt to taste",
+      "1/2 cup homemade curd (optional)"
+    ],
+    "steps": [
+      "Rinse rice until water runs clear.",
+      "Heat olive oil over medium heat in a pot.",
+      "Add grated ginger and sauté briefly.",
+      "Add diced carrots and zucchini; cook 2–3 minutes.",
+      "Stir in rice and toast lightly.",
+      "Add water, bring to a boil, then reduce heat, cover and simmer 15 minutes.",
+      "When rice is done, fold in chopped spinach and let it wilt.",
+      "Season with salt and sprinkle fresh coriander leaves.",
+      "Serve warm, optionally topping with homemade curd."
+    ],
+    "publishAt": "2026-12-15T16:46:00+05:30",
+    "posted": "2026-12-15T11:15:42Z"
+  },
+  {
     "id": "break-one-conditioning-daily",
     "title": "Break One Conditioning a Day",
     "category": "Mind",
