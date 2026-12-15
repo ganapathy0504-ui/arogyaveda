@@ -109,6 +109,59 @@
       .mlist { max-height: none; }
       .mfrom { flex-wrap: wrap; } .mwhen { margin-left: 2.9rem; width: 100%; }
     }
+    /* page heads, section headers, cards with icons */
+    .phead { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
+    .phead h1 { font-size: clamp(1.7rem, 3vw, 2.2rem); margin: 0 0 .2rem; } .phead p { margin: 0; }
+    .btn.big { padding: .75rem 1.5rem; font-size: 1rem; box-shadow: 0 8px 20px -12px rgba(168,132,79,.9); } .btn.wide { width: 100%; justify-content: center; margin-top: 1rem; }
+    .sec-h { display: flex; gap: .8rem; align-items: flex-start; margin-bottom: .6rem; scroll-margin-top: 90px; } .sec-h h2 { margin: .15rem 0 .1rem; font-size: 1.35rem; } .sec-h p { margin: 0; }
+    .sec-i { width: 2.4rem; height: 2.4rem; border-radius: 12px; background: #eef3ef; display: grid; place-items: center; font-size: 1.15rem; flex: none; color: var(--green); font-weight: 700; }
+    .sec-i.gold { background: linear-gradient(135deg, #c9a46a, #a8844f); color: #fff; }
+    label.check { display: flex; align-items: center; font-weight: 500; color: var(--ink); margin-top: 1rem; }
+    details.recipe { margin-top: 1rem; border: 1px solid var(--rule); border-radius: 12px; padding: .6rem .9rem; background: #fffefb; }
+    details.recipe summary { cursor: pointer; font-weight: 600; color: var(--green); } details.recipe summary small { font-weight: 400; color: var(--muted); margin-left: .3rem; }
+    input.big { font-family: var(--serif); font-size: 1.3rem; padding: .6rem .8rem; }
+    /* posts */
+    .pbar { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; } .pbar input { max-width: 280px; border-radius: 999px; }
+    .chips { display: flex; gap: .4rem; flex-wrap: wrap; } .chip { border: 1px solid var(--rule); background: #fff; border-radius: 999px; padding: .35rem .85rem; font: 500 .85rem/1.2 inherit; color: var(--green); cursor: pointer; }
+    .chip.on { background: var(--green); color: #fff; border-color: var(--green); }
+    .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem; }
+    .pcard { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 10px 28px -24px rgba(31,61,47,.6); transition: transform .15s, box-shadow .15s; }
+    .pcard:hover { transform: translateY(-2px); box-shadow: 0 16px 30px -22px rgba(31,61,47,.7); }
+    .pimg { position: relative; aspect-ratio: 16 / 10; background: linear-gradient(135deg, #e9efe4, #f3e7d3); display: grid; place-items: center; font-size: 2rem; }
+    .pimg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .pvid { position: absolute; left: .5rem; bottom: .5rem; background: rgba(0,0,0,.6); color: #fff; font: 600 .72rem/1 inherit; padding: .3rem .5rem; border-radius: 6px; font-style: normal; }
+    .pbody { padding: .9rem 1rem 1rem; display: flex; flex-direction: column; gap: .35rem; flex: 1; } .pbody h3 { font-size: 1.1rem; margin: 0; } .pbody p { margin: 0; font-size: .86rem; color: var(--muted); }
+    .pmeta { font-size: .75rem; color: var(--muted); } .pmeta b { color: var(--gold); text-transform: uppercase; letter-spacing: .06em; font-size: .7rem; }
+    .pact { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: auto; padding-top: .4rem; }
+    /* editor */
+    .ed { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.2rem; align-items: start; }
+    .ed-side { position: sticky; top: 80px; max-height: calc(100vh - 96px); overflow-y: auto; padding-right: 2px; }
+    .card.side { padding: 1rem 1.1rem; } .card.side h3 { font-size: 1.05rem; margin-bottom: .2rem; }
+    .aihero textarea { min-height: 6rem; }
+    .drop { display: flex; flex-direction: column; align-items: center; gap: .15rem; border: 2px dashed #d8c6a6; border-radius: 14px; padding: 1rem; background: #fffaf2; cursor: pointer; text-align: center; color: var(--green); margin: .5rem 0 0; font-weight: 600; }
+    .drop:hover, .drop.over { border-color: var(--gold); background: #fbf1e0; } .drop small { font-weight: 400; color: var(--muted); } .drop-i { font-size: 1.6rem; }
+    .minfo { font-size: .8rem; color: var(--muted); margin-top: .3rem; } .minfo b { color: var(--green); } .minfo progress { width: 100%; }
+    .ed-side .preview img, .ed-side .preview video { max-width: 100%; max-height: 200px; }
+    /* settings */
+    .set { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+    .set-nav { position: sticky; top: 80px; display: flex; flex-direction: column; gap: .15rem; background: var(--card); border: 1px solid var(--rule); border-radius: 16px; padding: .6rem; }
+    .set-nav button { display: flex; gap: .6rem; align-items: center; border: 0; background: none; padding: .55rem .7rem; border-radius: 10px; font: 500 .9rem/1.2 inherit; color: var(--green); cursor: pointer; text-align: left; }
+    .set-nav button:hover { background: #f3ebdd; }
+    .subcard { border: 1px solid var(--rule); border-radius: 12px; padding: .8rem 1rem; margin: .6rem 0; background: #fffefb; }
+    .savebar { position: sticky; bottom: 0; z-index: 4; display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: rgba(255,253,249,.96); border: 1px solid var(--rule); border-radius: 14px; padding: .7rem 1rem; margin-top: .5rem; box-shadow: 0 -8px 24px -18px rgba(31,61,47,.6); backdrop-filter: blur(6px); }
+    /* audience */
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.2rem; }
+    .kpi { display: flex; gap: .9rem; align-items: center; background: var(--card); border: 1px solid var(--rule); border-radius: 16px; padding: 1rem 1.1rem; box-shadow: 0 10px 28px -24px rgba(31,61,47,.6); }
+    .kpi-i { width: 2.8rem; height: 2.8rem; border-radius: 14px; background: #eef3ef; display: grid; place-items: center; font-size: 1.3rem; } .kpi .stat { font-size: 1.9rem; } .kpi small { color: #2e7d4f; font-weight: 600; }
+    .aud { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+    .qcard { border: 1px solid var(--rule); border-radius: 14px; padding: .9rem 1rem; margin-top: .7rem; background: #fffefb; } .qcard.done { opacity: .6; }
+    .qhead { display: flex; gap: .7rem; align-items: flex-start; } .qhead .tag { margin-left: auto; } .qtext { white-space: pre-wrap; margin: .6rem 0 0; }
+    .qact { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .7rem; }
+    .bar { margin: .7rem 0; } .bar-t { display: flex; justify-content: space-between; gap: .6rem; font-size: .88rem; } .bar-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar-b { height: 7px; background: #efe6d6; border-radius: 99px; overflow: hidden; margin-top: .25rem; } .bar-b i { display: block; height: 100%; background: linear-gradient(90deg, #2e5a45, #a8844f); border-radius: 99px; }
+    .bar small { color: var(--muted); font-size: .75rem; }
+    .srow { display: flex; gap: .7rem; align-items: center; padding: .5rem 0; border-bottom: 1px solid #efe6d6; font-size: .88rem; } .srow > div { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    #slist { max-height: 420px; overflow-y: auto; }
+    @media (max-width: 900px) { .ed, .set, .aud { grid-template-columns: 1fr; } .ed-side, .set-nav { position: static; max-height: none; } .set-nav { flex-direction: row; flex-wrap: wrap; } }
   </style>
 </head>
 <body>
@@ -262,17 +315,49 @@
     `Title: ${post.title}\n\nSummary: ${post.summary}\n\nBody:\n${post.body}`, TA_SCHEMA);
 
   // ---------- media ----------
-  // Photos are resized to at most 1440 px and saved as JPEG: Instagram only accepts JPEG.
+  // Photos are resized to at most 1440 px and saved as JPEG at quality 0.82 (Instagram only accepts JPEG):
+  // a phone photo of 3-5 MB becomes about 200-400 KB and looks the same on screen.
   async function toJpeg(file) {
     const img = await createImageBitmap(file);
     const k = Math.min(1, 1440 / Math.max(img.width, img.height));
     const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
     const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-    const url = c.toDataURL("image/jpeg", .86);
-    return { data: url.split(",")[1], url, ratio: img.width / img.height };
+    const url = c.toDataURL("image/jpeg", .82), data = url.split(",")[1];
+    return { data, url, ratio: img.width / img.height, bytes: Math.round(data.length * 3 / 4) };
   }
   const readB64 = file => new Promise((ok, bad) => { const fr = new FileReader(); fr.onload = () => ok(fr.result.split(",")[1]); fr.onerror = bad; fr.readAsDataURL(file); });
   const MAX_VIDEO_MB = 40;
+  const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+  // Videos are re-encoded here to about 2.5 Mbit/s with the longest side at most 1280 px, which is what phones and
+  // Instagram show anyway: a phone video usually shrinks by 80-90%. It plays through once (silently) while recording.
+  // shortcut: needs a browser that records MP4 (recent Chrome or Edge); elsewhere the original file is kept.
+  const MP4 = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4"].find(t => window.MediaRecorder?.isTypeSupported?.(t));
+  async function shrinkVideo(file, onProgress) {
+    const v = document.createElement("video"); v.src = URL.createObjectURL(file); v.playsInline = true; v.preload = "auto";
+    await new Promise((ok, bad) => { v.onloadedmetadata = ok; v.onerror = () => bad(new Error("That video couldn't be opened.")); });
+    const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(v.videoWidth * k / 2) * 2; c.height = Math.round(v.videoHeight * k / 2) * 2;
+    const g = c.getContext("2d");
+    const ac = new AudioContext(), dest = ac.createMediaStreamDestination();
+    ac.createMediaElementSource(v).connect(dest); await ac.resume();   // the sound goes into the recording, not the speakers
+    const rec = new MediaRecorder(new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]),
+      { mimeType: MP4, videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 128_000 });
+    const parts = []; rec.ondataavailable = e => e.data.size && parts.push(e.data);
+    const stopped = new Promise(ok => rec.onstop = ok), ended = new Promise(ok => v.onended = ok);
+    const frame = () => { if (v.ended) return; g.drawImage(v, 0, 0, c.width, c.height); onProgress?.(v.currentTime / v.duration);
+      v.requestVideoFrameCallback ? v.requestVideoFrameCallback(frame) : requestAnimationFrame(frame); };
+    g.drawImage(v, 0, 0, c.width, c.height); rec.start(1000); await v.play(); frame();
+    await ended; rec.stop(); await stopped; ac.close(); URL.revokeObjectURL(v.src);
+    return new Blob(parts, { type: "video/mp4" });
+  }
+  // A dashed drop area that opens the file picker on click and also takes a dropped file.
+  const dropzone = (inputId, icon, title, hint, accept) => `<label class="drop" for="${inputId}" data-drop="${inputId}"><span class="drop-i">${icon}</span><b>${title}</b><small>${hint}</small></label>
+    <input id="${inputId}" type="file" accept="${accept}" hidden>`;
+  const wireDrops = () => app.querySelectorAll("[data-drop]").forEach(z => {
+    const inp = $("#" + z.dataset.drop);
+    z.ondragover = e => { e.preventDefault(); z.classList.add("over"); }; z.ondragleave = () => z.classList.remove("over");
+    z.ondrop = e => { e.preventDefault(); z.classList.remove("over"); if (e.dataTransfer.files.length) { inp.files = e.dataTransfer.files; inp.dispatchEvent(new Event("change")); } };
+  });
 
   // Instagram carousel: 5 slides, 1080 x 1350, in the site's colours. Cover, three key points, closing slide.
   async function makeSlides(post, imgSrc, S) {
@@ -379,101 +464,122 @@
     const nets = ["instagram", "facebook", "youtube"].filter(n => done[n]);
     return nets.length ? nets.map(n => `<span class="tag">${n}</span>`).join("") : `<span class="tag warn">sharing soon</span>`;
   }
+  const CAT_ICON = { Nutrition: "🥗", "Gut health": "🌿", "Gut Health": "🌿", Recipes: "🍲", Mind: "🧠" };
   function postsList() {
     const P = site.posts.data;
+    let cat = "", q = "";
     app.innerHTML = `<div id="msg" class="msg" hidden></div>
-      <div class="card">
-        <div class="actions" style="margin:0 0 1rem;justify-content:space-between">
-          <div><h2 style="margin:0">Posts</h2><span class="muted">${P.length} posts. New posts on her Instagram, Facebook and YouTube also reach the site by themselves.</span></div>
-          <button class="btn gold" id="new">+ New post</button>
-        </div>
-        <table><thead><tr><th></th><th>Title</th><th class="hide-sm">Category</th><th class="hide-sm">Date</th><th>Shared to</th><th></th></tr></thead><tbody>
-        ${P.map((p, i) => `<tr>
-          <td>${p.image ? `<img src="${esc(p.image)}" alt="" onerror="this.style.visibility='hidden'">` : ""}</td>
-          <td><b>${esc(p.title)}</b></td><td class="hide-sm">${esc(p.category)}</td><td class="hide-sm">${esc(p.date)}</td>
-          <td>${shared(p)}</td>
-          <td style="white-space:nowrap"><button class="btn small light" data-edit="${i}">Edit</button> <button class="btn small light" data-mail="${i}" title="Email this story to newsletter subscribers">Email</button> <button class="btn small danger" data-del="${i}">Delete</button></td>
-        </tr>`).join("")}
-        </tbody></table>
-      </div>`;
+      <div class="phead"><div><h1>Posts</h1><p class="muted">${P.length} stories on the site. New posts on Instagram, Facebook and YouTube arrive here by themselves.</p></div>
+        <button class="btn gold big" id="new">✦ New post</button></div>
+      <div class="pbar"><input id="pq" type="search" placeholder="Search stories" aria-label="Search stories">
+        <div class="chips">${["", ...CATS].map(c => `<button class="chip${c ? "" : " on"}" data-cat="${esc(c)}">${c ? (CAT_ICON[c] || "•") + " " + esc(c) : "All"}</button>`).join("")}</div></div>
+      <div class="pgrid" id="pgrid"></div>`;
+    const draw = () => {
+      const rows = P.map((p, i) => [p, i]).filter(([p]) => (!cat || p.category === cat) && (!q || (p.title + " " + p.summary + " " + (p.tags || []).join(" ")).toLowerCase().includes(q)));
+      $("#pgrid").innerHTML = rows.length ? rows.map(([p, i]) => `<article class="pcard">
+        <div class="pimg">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span>${CAT_ICON[p.category] || "📝"}</span>${p.videoFile || p.video ? `<i class="pvid">▶ video</i>` : ""}</div>
+        <div class="pbody"><div class="pmeta"><b>${esc(p.category)}</b> · ${esc(p.date)}${p.ai ? ` · <span title="Written with AI help">✦ AI</span>` : ""}</div>
+          <h3>${esc(p.title)}</h3><p>${esc((p.summary || "").slice(0, 120))}${(p.summary || "").length > 120 ? "…" : ""}</p>
+          <div class="pshare">${shared(p)}</div>
+          <div class="pact"><button class="btn small" data-edit="${i}">✎ Edit</button><button class="btn small light" data-mail="${i}" title="Email this story to newsletter subscribers">✉ Email</button>
+            <a class="btn small light" href="./#/post/${esc(p.id)}" target="_blank" rel="noopener" title="Open on the site">↗</a><button class="btn small danger" data-del="${i}" title="Delete">🗑</button></div></div></article>`).join("")
+        : `<div class="card"><p class="muted" style="margin:0">No stories match.</p></div>`;
+      app.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editor(+b.dataset.edit));
+      app.querySelectorAll("[data-mail]").forEach(b => b.onclick = async () => {
+        const p = P[+b.dataset.mail];
+        if (!confirm(`Email "${p.title}" to all newsletter subscribers now?`)) return;
+        b.disabled = true;
+        try {
+          await sendEmail("newsletter", p.id);
+          note("ok", "Sending has started. It takes a few minutes; Connections shows when it's done. (A story is only emailed once.)");
+        } catch (e) { note("err", e.message.includes("allowed") ? "The GitHub token needs Actions: Read and write to send the newsletter. Make a new token (SETUP.md, Admin console)." : e.message); }
+        b.disabled = false;
+      });
+      app.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+        const p = P[+b.dataset.del];
+        if (!confirm(`Delete "${p.title}" from the website?\n\nPosts already shared on Instagram, Facebook or YouTube stay there; delete those in each app.`)) return;
+        b.disabled = true;
+        try {
+          await loadSite();
+          const file = site.posts; file.data = file.data.filter(x => x.id !== p.id);
+          await writeData("posts.js", "POSTS", file, "Delete post: " + p.title);
+          await loadSite(); postsList(); note("ok", "Deleted. The website updates in a few minutes.");
+        } catch (e) { b.disabled = false; note("err", e.message); }
+      });
+    };
     $("#new").onclick = () => editor(null);
-    app.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editor(+b.dataset.edit));
-    app.querySelectorAll("[data-mail]").forEach(b => b.onclick = async () => {
-      const p = P[+b.dataset.mail];
-      if (!confirm(`Email "${p.title}" to all newsletter subscribers now?`)) return;
-      b.disabled = true;
-      try {
-        await sendEmail("newsletter", p.id);
-        note("ok", "Sending has started. It takes a few minutes; Connections shows when it's done. (A story is only emailed once.)");
-      } catch (e) { note("err", e.message.includes("allowed") ? "The GitHub token needs Actions: Read and write to send the newsletter. Make a new token (SETUP.md, Admin console)." : e.message); }
-      b.disabled = false;
-    });
-    app.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
-      const p = P[+b.dataset.del];
-      if (!confirm(`Delete "${p.title}" from the website?\n\nPosts already shared on Instagram, Facebook or YouTube stay there; delete those in each app.`)) return;
-      b.disabled = true;
-      try {
-        await loadSite();
-        const file = site.posts; file.data = file.data.filter(x => x.id !== p.id);
-        await writeData("posts.js", "POSTS", file, "Delete post: " + p.title);
-        await loadSite(); postsList(); note("ok", "Deleted. The website updates in a few minutes.");
-      } catch (e) { b.disabled = false; note("err", e.message); }
-    });
+    $("#pq").oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+    app.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { cat = b.dataset.cat; app.querySelectorAll("[data-cat]").forEach(x => x.classList.toggle("on", x === b)); draw(); });
+    draw();
   }
 
   function editor(index, brief = "") {
     const P = site.posts.data, isNew = index === null;
     const p = isNew ? { date: today() } : P[index];
-    let photo = null, video = null;    // new uploads: { data, url, ratio } / { data, name, size }
+    let photo = null, video = null;    // new uploads: { data, url, ratio, bytes } / { data, name, size }
+    const dis = server.ai ? "" : "disabled";
     app.innerHTML = `<div id="msg" class="msg" hidden></div>
-      <button class="btn small light" id="back">← All posts</button>
-      <div class="card ai" style="margin-top:1rem">
-        <h3>Write with AI</h3>
-        <p class="muted" style="margin:0">Jot down your notes, points or recipe. The AI drafts the post in your voice below; you can edit everything before saving.${server.ai ? "" : " <b>The AI writer isn't set up on the server yet (see Connections).</b>"}</p>
-        <label>Your notes</label>
-        <textarea id="brief" placeholder="e.g. Why I soak ragi overnight: easier to digest, more iron absorbed, my mother's ragi dosa recipe…">${esc(brief)}</textarea>
-        <div class="actions"><button class="btn gold" id="ai" ${server.ai ? "" : "disabled"}>✦ Write the post</button><span class="muted">If you add a photo below first, the AI looks at it too.</span></div>
+      <div class="phead"><div><button class="btn small light" id="back">← All posts</button><h1 style="margin-top:.6rem">${isNew ? "New post" : "Edit post"}</h1></div></div>
+      <div class="ed"><div class="ed-main">
+        <div class="card ai aihero">
+          <div class="sec-h"><span class="sec-i gold">✦</span><div><h2>AI writer</h2><p class="muted">Jot down notes, points or a recipe (and add a photo if you like). The AI drafts the whole post in your voice; you can change everything before publishing.${server.ai ? "" : " <b>Add the Groq key in Connections to switch it on.</b>"}</p></div></div>
+          <textarea id="brief" placeholder="e.g. Why I soak ragi overnight: easier to digest, more iron absorbed, my mother's ragi dosa recipe…">${esc(brief)}</textarea>
+          <div class="actions"><button class="btn gold" id="ai" ${dis}>✦ Write the post</button><span class="muted">Each box below also has its own ✦ AI button.</span></div>
+        </div>
+        <div class="card">
+          <div class="sec-h"><span class="sec-i">📝</span><div><h2>Story</h2></div></div>
+          <label>Title</label><input id="title" class="big" value="${esc(p.title)}">
+          <label>Summary <small>shown on the story card</small></label><textarea id="summary" style="min-height:4rem">${esc(p.summary)}</textarea>
+          <label>Story <small>leave a blank line between paragraphs</small></label><textarea id="body" class="tall">${esc(p.body)}</textarea>
+          <details class="recipe" ${p.ingredients || p.steps ? "open" : ""}><summary>🍲 Recipe details <small>ingredients and method, for recipes</small></summary>
+            <div class="row">
+              <div><label>Ingredients <small>one per line</small></label><textarea id="ingredients">${esc((p.ingredients || []).join("\n"))}</textarea></div>
+              <div><label>Steps <small>one per line</small></label><textarea id="steps">${esc((p.steps || []).join("\n"))}</textarea></div>
+            </div></details>
+        </div>
+        <div class="card">
+          <div class="sec-h"><span class="sec-i">அ</span><div><h2>தமிழ் version</h2><p class="muted">Optional; readers can switch language on the story.</p></div></div>
+          <div class="actions" style="margin-top:0"><button class="btn gold small" id="tamil" ${dis}>✦ Translate to Tamil</button><span class="muted">Translates the English above. Please read it through.</span></div>
+          <label>Tamil title</label><input id="taTitle" lang="ta" value="${esc(p.ta?.title)}">
+          <label>Tamil summary</label><textarea id="taSummary" lang="ta" style="min-height:4rem">${esc(p.ta?.summary)}</textarea>
+          <label>Tamil story</label><textarea id="taBody" lang="ta" class="tall">${esc(p.ta?.body)}</textarea>
+        </div>
       </div>
-      <div class="card">
-        <h2>${isNew ? "New post" : "Edit post"}</h2>
-        <label>Title</label><input id="title" value="${esc(p.title)}">
-        <div class="row">
-          <div><label>Section</label><select id="category">${CATS.map(c => `<option ${c === p.category ? "selected" : ""}>${c}</option>`).join("")}</select></div>
-          <div><label>Date</label><input id="date" type="date" value="${esc(p.date)}"></div>
-          <div><label>Web address <small>${isNew ? "made from the title" : "can't change once posted"}</small></label><input id="pid" value="${esc(p.id || "")}" ${isNew ? "" : "readonly"}></div>
+      <aside class="ed-side">
+        <div class="card side">
+          <h3>🚀 Publish</h3>
+          <label>Section</label><select id="category">${CATS.map(c => `<option ${c === p.category ? "selected" : ""}>${c}</option>`).join("")}</select>
+          <label>Date</label><input id="date" type="date" value="${esc(p.date)}">
+          <label>Web address <small>${isNew ? "made from the title" : "fixed once posted"}</small></label><input id="pid" value="${esc(p.id || "")}" ${isNew ? "" : "readonly"}>
+          <label class="check"><input type="checkbox" id="share" ${p.share === false || p.instagram || p.link ? "" : "checked"} ${p.instagram || p.link ? "disabled" : ""}>Share to Instagram, Facebook and YouTube</label>
+          <button class="btn wide" id="save">${isNew ? "Publish" : "Save changes"}</button><div class="muted" id="status" style="margin-top:.4rem"></div>
         </div>
-        <label>Summary <small>shown on the story card</small></label><textarea id="summary" style="min-height:4rem">${esc(p.summary)}</textarea>
-        <label>Story <small>leave a blank line between paragraphs</small></label><textarea id="body" class="tall">${esc(p.body)}</textarea>
-        <div class="row">
-          <div><label>Ingredients <small>recipes only, one per line</small></label><textarea id="ingredients">${esc((p.ingredients || []).join("\n"))}</textarea></div>
-          <div><label>Steps <small>recipes only, one per line</small></label><textarea id="steps">${esc((p.steps || []).join("\n"))}</textarea></div>
+        <div class="card side">
+          <h3>🖼 Photo</h3>
+          ${dropzone("photo", "📷", p.image ? "Replace the photo" : "Add a photo", "Drop or tap · made smaller automatically", "image/*")}
+          <div class="preview" id="photoPrev">${p.image ? `<img src="${esc(p.image)}" alt="">` : ""}</div><div class="minfo" id="photoInfo"></div>
         </div>
-        <div class="row">
-          <div><label>Series <small>optional; the AI follows its style</small></label><select id="series"><option value="">None</option>${(site.settings.data.series || []).map(x => `<option ${x.name === p.series ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
-          <div><label>Part number</label><input id="part" type="number" min="1" max="99" value="${esc(p.part || "")}"></div>
-          <div><label>Tags <small>comma separated, like sleep, PCOS</small></label><input id="tags" value="${esc((p.tags || []).join(", "))}"></div>
+        <div class="card side">
+          <h3>🎬 Video</h3>
+          ${dropzone("video", "🎥", p.videoFile ? "Replace the video" : "Add a video", MP4 ? "Drop or tap · compressed about 80% here" : "MP4 up to " + MAX_VIDEO_MB + " MB", "video/mp4,video/quicktime,video/webm")}
+          <div class="preview" id="videoPrev">${p.videoFile ? `<video src="${esc(p.videoFile)}" controls muted></video>` : ""}</div><div class="minfo" id="videoInfo"></div>
+          <label>…or a YouTube link</label><input id="yt" value="${p.video ? "https://youtu.be/" + esc(p.video) : ""}" placeholder="https://youtu.be/…">
         </div>
-        <label>Photo <small>JPEG/PNG; Instagram needs square to portrait (4:5) or landscape up to 1.91:1</small></label>
-        <input id="photo" type="file" accept="image/*">
-        <div class="preview" id="photoPrev">${p.image ? `<img src="${esc(p.image)}" alt="">` : ""}</div>
-        <label>Video <small>optional .mp4 up to ${MAX_VIDEO_MB} MB; posted as a Reel, on Facebook and on YouTube</small></label>
-        <input id="video" type="file" accept="video/mp4,video/quicktime">
-        <div class="preview" id="videoPrev">${p.videoFile ? `<video src="${esc(p.videoFile)}" controls muted></video>` : ""}</div>
-        <label>…or a YouTube link <small>for longer videos already on YouTube</small></label>
-        <input id="yt" value="${p.video ? "https://youtu.be/" + esc(p.video) : ""}" placeholder="https://youtu.be/…">
-        <label style="margin-top:1.2rem"><input type="checkbox" id="share" ${p.share === false || p.instagram || p.link ? "" : "checked"} ${p.instagram || p.link ? "disabled" : ""}>Share to Instagram, Facebook and YouTube when saved</label>
-        <div class="actions"><button class="btn" id="save">${isNew ? "Publish" : "Save changes"}</button><button class="btn light" id="slides">Make Instagram slides</button><span class="muted" id="status"></span></div>
-        <div id="slideOut"></div>
-      </div>
-      <div class="card">
-        <h2>தமிழ் version <small class="muted" style="font-family:Inter,sans-serif;font-size:.85rem">optional; readers can switch language on the story</small></h2>
-        <div class="actions" style="margin-top:0"><button class="btn gold small" id="tamil" ${server.ai ? "" : "disabled"}>✦ Translate to Tamil</button><span class="muted">Translates the English above. Please read it through before publishing.</span></div>
-        <label>Tamil title</label><input id="taTitle" lang="ta" value="${esc(p.ta?.title)}">
-        <label>Tamil summary</label><textarea id="taSummary" lang="ta" style="min-height:4rem">${esc(p.ta?.summary)}</textarea>
-        <label>Tamil story</label><textarea id="taBody" lang="ta" class="tall">${esc(p.ta?.body)}</textarea>
-      </div>`;
+        <div class="card side">
+          <h3>🏷 Organise</h3>
+          <label>Series <small>the AI follows its style</small></label><select id="series"><option value="">None</option>${(site.settings.data.series || []).map(x => `<option ${x.name === p.series ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+          <label>Part number</label><input id="part" type="number" min="1" max="99" value="${esc(p.part || "")}">
+          <label>Tags <small>comma separated</small></label><input id="tags" value="${esc((p.tags || []).join(", "))}" placeholder="sleep, PCOS">
+        </div>
+        <div class="card side">
+          <h3>📸 Instagram slides</h3>
+          <p class="muted" style="margin:0 0 .6rem">Five 1080 × 1350 slides in the site's colours, from this post.</p>
+          <button class="btn light wide" id="slides">Make slides</button><div id="slideOut"></div>
+        </div>
+      </aside></div>`;
+    wireDrops();
     $("#back").onclick = postsList;
-    for (const id in FIELD_AI) $("#" + id).previousElementSibling.insertAdjacentHTML("beforeend", ` <button type="button" class="aifield" data-ai="${id}" title="Write this box with AI" ${server.ai ? "" : "disabled"}>✦ AI</button>`);
+    for (const id in FIELD_AI) $("#" + id).previousElementSibling.insertAdjacentHTML("beforeend", ` <button type="button" class="aifield" data-ai="${id}" title="Write this box with AI" ${dis}>✦ AI</button>`);
     app.querySelectorAll("[data-ai]").forEach(b => b.onclick = async e => {
       e.preventDefault();
       const id = b.dataset.ai, el = $("#" + id);
@@ -481,6 +587,7 @@
       try {
         el.value = await aiField(id, el.value, { notes: $("#brief").value, title: $("#title").value, section: $("#category").value, summary: $("#summary").value, story: $("#body").value, ingredients: $("#ingredients").value });
         el.dispatchEvent(new Event("input"));   // a new title also updates the web address
+        if (id === "ingredients" || id === "steps") el.closest("details").open = true;
       } catch (err) { note("err", err.message); }
       b.disabled = false; b.textContent = "✦ AI";
     });
@@ -492,13 +599,26 @@
         photo = await toJpeg(f);
         const ok = photo.ratio >= .8 && photo.ratio <= 1.91;
         $("#photoPrev").innerHTML = `<img src="${photo.url}" alt="">` + (ok ? "" : `<span class="tag warn">Instagram won't take this shape; crop it to between 4:5 and 1.91:1</span>`);
+        $("#photoInfo").innerHTML = photo.bytes < f.size ? `${size(f.size)} → <b>${size(photo.bytes)}</b> · ${Math.round(100 - photo.bytes / f.size * 100)}% smaller` : size(photo.bytes);
       } catch { photo = null; note("err", "That photo couldn't be opened. Try a JPEG or PNG."); }
     };
     $("#video").onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
-      if (f.size > MAX_VIDEO_MB * 1048576) { e.target.value = ""; return note("err", `That video is ${(f.size / 1048576).toFixed(0)} MB. Up to ${MAX_VIDEO_MB} MB fits here; upload longer videos to YouTube and paste the link instead.`); }
-      video = { data: await readB64(f), name: f.name, size: f.size };
+      const info = $("#videoInfo"), save = $("#save");
       $("#videoPrev").innerHTML = `<video src="${URL.createObjectURL(f)}" controls muted></video>`;
+      let out = f;
+      if (MP4 && f.size > 3 * 1048576) {
+        info.innerHTML = `Making it smaller… <progress max="1" value="0"></progress><br><small>Keep this tab open; it takes about as long as the video.</small>`;
+        save.disabled = true;
+        try { const b = await shrinkVideo(f, x => { const pr = info.querySelector("progress"); if (pr) pr.value = x; }); if (b.size && b.size < f.size * .9) out = b; }
+        catch (err) { console.warn("video compression", err); }
+        save.disabled = false;
+      }
+      if (out.size > MAX_VIDEO_MB * 1048576) { e.target.value = ""; video = null; info.textContent = ""; $("#videoPrev").innerHTML = "";
+        return note("err", `That video is still ${size(out.size)}. Up to ${MAX_VIDEO_MB} MB fits here; upload longer videos to YouTube and paste the link instead.`); }
+      video = { data: await readB64(out), name: f.name, size: out.size };
+      if (out !== f) $("#videoPrev").innerHTML = `<video src="${URL.createObjectURL(out)}" controls muted></video>`;
+      info.innerHTML = out === f ? size(f.size) : `${size(f.size)} → <b>${size(out.size)}</b> · ${Math.round(100 - out.size / f.size * 100)}% smaller`;
     };
     $("#ai").onclick = async () => {
       const brief = $("#brief").value.trim(); if (!brief) return note("err", "Write a few notes first.");
@@ -508,6 +628,7 @@
         const d = await aiWrite(brief, photo?.data, site.settings.data.name, ser && { ...ser, part: $("#part").value });
         $("#title").value = d.title; $("#category").value = d.category; $("#summary").value = d.summary; $("#body").value = d.body;
         $("#ingredients").value = d.ingredients.join("\n"); $("#steps").value = d.steps.join("\n");
+        if (d.ingredients.length || d.steps.length) $("details.recipe").open = true;
         if (isNew && !$("#pid").dataset.touched) $("#pid").value = slug(d.title);
         p.ai = true;
         note("ok", "Draft ready below. Read it through and change anything before publishing.");
@@ -590,67 +711,71 @@
     const S = structuredClone(site.settings.data), A = S.about = S.about || {}, so = S.social = S.social || {}, N = S.newsletter = S.newsletter || {}, C = S.contact = S.contact || {};
     A.training = A.training || []; A.focus = A.focus || []; const SER = S.series = S.series || [];
     const iconSel = v => `<select>${ICONS.map(i => `<option ${i === v ? "selected" : ""}>${i}</option>`).join("")}</select>`;
+    const SECS = [["s-name", "👤", "Name and text"], ["s-about", "📖", "About page"], ["s-series", "📚", "Series"], ["s-sessions", "📅", "Sessions"],
+      ["s-contact", "✉️", "Contact"], ["s-social", "🔗", "Social media"], ["s-news", "📰", "Newsletter"]];
+    const sec = (i, sub) => { const [id, icon, title] = SECS[i]; return `<div class="sec-h" id="${id}"><span class="sec-i">${icon}</span><div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`; };
     const draw = () => {
       app.innerHTML = `<div id="msg" class="msg" hidden></div>
-      <div class="card"><h2>Name and text</h2>
-        <label>Her name</label><input data-k="name" value="${esc(S.name)}">
-        <label>Tagline <small>under the logo</small></label><input data-k="tagline" value="${esc(S.tagline)}">
+      <div class="phead"><div><h1>Site settings</h1><p class="muted">What readers see on every page: her name, the About page, contact details and links.</p></div></div>
+      <div class="set"><nav class="set-nav">${SECS.map(([id, icon, t]) => `<button data-go="${id}"><span>${icon}</span>${t}</button>`).join("")}</nav>
+      <div class="set-body">
+      <div class="card">${sec(0, "The words on the home page, under the logo and in the footer.")}
+        <div class="row"><div><label>Her name</label><input data-k="name" value="${esc(S.name)}"></div>
+          <div><label>Tagline <small>under the logo</small></label><input data-k="tagline" value="${esc(S.tagline)}"></div></div>
         <label>Promise <small>the big line on the home page</small></label><input data-k="promise" value="${esc(S.promise)}">
-        <label>Footer description</label><input data-k="footerBlurb" value="${esc(S.footerBlurb)}">
-        <label>Footer "Follow" line</label><input data-k="followText" value="${esc(S.followText)}">
+        <div class="row"><div><label>Footer description</label><input data-k="footerBlurb" value="${esc(S.footerBlurb)}"></div>
+          <div><label>Footer "Follow" line</label><input data-k="followText" value="${esc(S.followText)}"></div></div>
       </div>
-      <div class="card"><h2>About page</h2>
+      <div class="card">${sec(1, "Her story, training and the areas she focuses on.")}
         <label>About text <small>blank line = new paragraph; *word* shows in italics</small></label><textarea data-k="about.bio">${esc(A.bio)}</textarea>
         <label>Quote</label><input data-k="about.quote" value="${esc(A.quote)}">
         <label>Training <small>course, institution, icon</small></label>
-        <div id="training">${A.training.map((t, i) => `<div class="list-row" data-i="${i}"><input value="${esc(t.title)}" placeholder="Course"><input value="${esc(t.place)}" placeholder="Institution">${iconSel(t.icon)}<button class="btn small danger" data-rm="training">Remove</button></div>`).join("")}</div>
+        <div id="training">${A.training.map((t, i) => `<div class="list-row" data-i="${i}"><input value="${esc(t.title)}" placeholder="Course"><input value="${esc(t.place)}" placeholder="Institution">${iconSel(t.icon)}<button class="btn small danger" data-rm="training" title="Remove">✕</button></div>`).join("")}</div>
         <button class="btn small light" data-add="training">+ Add training</button>
         <label>Areas of focus</label>
-        <div id="focus">${A.focus.map((f, i) => `<div class="list-row two" data-i="${i}"><input value="${esc(f.label)}" placeholder="Area">${iconSel(f.icon)}<button class="btn small danger" data-rm="focus">Remove</button></div>`).join("")}</div>
+        <div id="focus">${A.focus.map((f, i) => `<div class="list-row two" data-i="${i}"><input value="${esc(f.label)}" placeholder="Area">${iconSel(f.icon)}<button class="btn small danger" data-rm="focus" title="Remove">✕</button></div>`).join("")}</div>
         <button class="btn small light" data-add="focus">+ Add area</button>
       </div>
-      <div class="card"><h2>Series</h2>
-        <p class="muted" style="margin:0">Each series gets its own page once a post is added to it. "AI style" tells the AI writer how to write posts in that series.</p>
-        <div id="series">${SER.map((x, i) => `<div class="card" data-i="${i}" style="padding:.8rem 1rem;margin:.6rem 0">
+      <div class="card">${sec(2, 'Each series gets its own page once a post is added to it. "AI style" tells the AI writer how to write posts in that series.')}
+        <div id="series">${SER.map((x, i) => `<div class="subcard" data-i="${i}">
           <div class="row"><div><label>Name</label><input value="${esc(x.name)}"></div><div><label>One-line intro</label><input value="${esc(x.intro)}"></div></div>
           <label>AI style</label><textarea style="min-height:4rem">${esc(x.ai)}</textarea>
           <button class="btn small danger" data-rm-s="${i}" style="margin-top:.5rem">Remove series</button></div>`).join("")}</div>
         <button class="btn small light" id="addSeries">+ Add series</button>
       </div>
-      <div class="card"><h2>Sessions</h2>
-        <p class="muted" style="margin:0">If you offer sessions, paste your booking page (Calendly, Cal.com, Google Calendar). A "Book" item then appears in the menu. Leave empty to hide it.</p>
-        <label>Booking link</label><input data-k="booking" value="${esc(S.booking)}" placeholder="https://cal.com/…">
-        <label>Text on the booking page</label><input data-k="bookingText" value="${esc(S.bookingText)}">
+      <div class="card">${sec(3, 'If you offer sessions, paste your booking page (Calendly, Cal.com, Google Calendar). A "Book" item then appears in the menu. Leave empty to hide it.')}
+        <div class="row"><div><label>Booking link</label><input data-k="booking" value="${esc(S.booking)}" placeholder="https://cal.com/…"></div>
+          <div><label>Text on the booking page</label><input data-k="bookingText" value="${esc(S.bookingText)}"></div></div>
       </div>
-      <div class="card"><h2>Contact</h2>
-        <p class="muted" style="margin:0">Shown in the footer. Leave a box empty to hide that line.</p>
+      <div class="card">${sec(4, "Shown in the footer. Leave a box empty to hide that line.")}
         <div class="row">
           <div><label>Email</label><input data-k="contact.email" type="email" value="${esc(C.email)}"></div>
           <div><label>Phone <small>with country code, like +91 …</small></label><input data-k="contact.phone" value="${esc(C.phone)}"></div>
           <div><label>Location <small>area and city; links to Google Maps</small></label><input data-k="contact.location" value="${esc(C.location)}"></div>
         </div>
-        <label><input type="checkbox" id="wa" ${C.whatsapp === false ? "" : "checked"}>Show a "Chat on WhatsApp" link for this number</label>
+        <label class="check"><input type="checkbox" id="wa" ${C.whatsapp === false ? "" : "checked"}>Show a "Chat on WhatsApp" link for this number</label>
         <h3 style="margin-top:1.4rem">Email signature</h3>
         <p class="muted" style="margin:0">For emails you write yourself from ${esc(C.email || "your mailbox")}, in the same Arogyaveda style. Copy it, then paste it into your mail app's signature settings (GoDaddy webmail: Settings &gt; Signature).</p>
         <div id="sig" style="margin:.8rem 0;padding:1rem;border:1px dashed var(--rule);border-radius:12px;background:#fff">${signature(S)}</div>
         <button class="btn small light" id="copySig" type="button">Copy signature</button>
       </div>
-      <div class="card"><h2>Social media links</h2>
-        <p class="muted" style="margin:0">The footer icons link here. An empty link shows the icon greyed out.</p>
-        <label>Instagram</label><input data-k="social.instagram" value="${esc(so.instagram)}" placeholder="https://www.instagram.com/…">
-        <label>Facebook Page</label><input data-k="social.facebook" value="${esc(so.facebook)}" placeholder="https://www.facebook.com/…">
-        <label>YouTube channel</label><input data-k="social.youtube" value="${esc(so.youtube)}" placeholder="https://www.youtube.com/@…">
+      <div class="card">${sec(5, "The footer icons link here. An empty link shows the icon greyed out.")}
+        <label>📷 Instagram</label><input data-k="social.instagram" value="${esc(so.instagram)}" placeholder="https://www.instagram.com/…">
+        <label>📘 Facebook Page</label><input data-k="social.facebook" value="${esc(so.facebook)}" placeholder="https://www.facebook.com/…">
+        <label>▶️ YouTube channel</label><input data-k="social.youtube" value="${esc(so.youtube)}" placeholder="https://www.youtube.com/@…">
       </div>
-      <div class="card"><h2>Newsletter</h2>
-        <p class="muted" style="margin:0">The sign-up box appears in the footer once the Supabase details are filled in (SETUP.md, "Newsletter").</p>
+      <div class="card">${sec(6, "The sign-up box in the footer and the first-visit card.")}
         <label>Heading</label><input data-k="newsletter.heading" value="${esc(N.heading)}">
         <label>Text</label><input data-k="newsletter.text" value="${esc(N.text)}">
+        <details class="recipe"><summary>⚙️ Connection <small>set once (SETUP.md, "Newsletter")</small></summary>
         <div class="row">
           <div><label>Supabase project URL</label><input data-k="newsletter.supabaseUrl" value="${esc(N.supabaseUrl)}" placeholder="https://xxxx.supabase.co"></div>
           <div><label>Supabase anon (public) key</label><input data-k="newsletter.supabaseAnonKey" value="${esc(N.supabaseAnonKey)}"></div>
-        </div>
+        </div></details>
       </div>
-      <div class="actions"><button class="btn" id="save">Save settings</button><span class="muted" id="status"></span></div>`;
+      </div></div>
+      <div class="savebar"><span class="muted" id="status">Changes go live on the website a few minutes after saving.</span><button class="btn" id="save">Save settings</button></div>`;
+      app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => scrollTo(0, $("#" + b.dataset.go).closest(".card").getBoundingClientRect().top + scrollY - 80));
       $("#copySig").onclick = async () => {
         const html = $("#sig").innerHTML;
         try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([$("#sig").innerText], { type: "text/plain" }) })]); note("ok", "Signature copied. Paste it into your mail app's signature box."); }
@@ -741,31 +866,32 @@
     const titles = Object.fromEntries(site.posts.data.map(p => [p.id, p.title]));
     const ranked = Object.entries(byPost).sort((a, b) => b[1].view - a[1].view);
     const open = qs.filter(q => !q.answered);
+    const views = ranked.reduce((a, [, v]) => a + v.view, 0), helped = ranked.reduce((a, [, v]) => a + v.helped, 0), top = ranked[0]?.[1].view || 1;
+    const kpi = (icon, n, label, sub) => `<div class="kpi"><span class="kpi-i">${icon}</span><div><div class="stat">${n}</div><div class="muted">${label}</div>${sub ? `<small>${sub}</small>` : ""}</div></div>`;
     app.innerHTML = `<div id="msg" class="msg" ${r.ok ? "hidden" : ""}>${r.ok ? "" : "Couldn't load the list (error " + r.status + "). Was tools/database.sql run in Supabase?"}</div>
-      <div class="row">
-        <div class="card"><div class="stat">${list.length}</div><span class="muted">subscribers (${week} new this week)</span></div>
-        <div class="card"><div class="stat">${open.length}</div><span class="muted">questions waiting</span></div>
-        <div class="card"><div class="stat">${ranked.reduce((a, [, v]) => a + v.view, 0)}</div><span class="muted">story views</span></div>
-        <div class="card"><div class="stat">${ranked.reduce((a, [, v]) => a + v.helped, 0)}</div><span class="muted">"This helped me"</span></div>
-      </div>
-      <div class="card"><h2>Questions from readers</h2>
-        ${qs.length ? `<table><tbody>${qs.map(q => `<tr style="${q.answered ? "opacity:.55" : ""}">
-          <td><b>${esc(q.name || "Someone")}</b>${q.email ? ` · <a href="mailto:${esc(q.email)}">${esc(q.email)}</a>` : ""}<br><span class="muted">${esc(when(q.created_at))}</span><p style="margin:.3rem 0 0;white-space:pre-wrap">${esc(q.question)}</p>${q.replied_at ? `<p class="muted" style="margin:.3rem 0 0">✉ Replied ${esc(when(q.replied_at))}</p>` : ""}</td>
-          <td style="white-space:nowrap;vertical-align:top"><button class="btn small gold" data-qpost="${esc(q.id)}">Write a post</button> <button class="btn small light" data-qdone="${esc(q.id)}" data-v="${!q.answered}">${q.answered ? "Reopen" : "Answered"}</button>${q.email ? ` <button class="btn small" data-qreply="${esc(q.id)}">Reply by email</button>` : ""} <button class="btn small danger" data-qdel="${esc(q.id)}">Delete</button></td></tr>`).join("")}</tbody></table>`
-          : `<p class="muted">No questions yet. The Ask page is at <a href="./#/ask" target="_blank">#/ask</a>.</p>`}
-      </div>
-      <div class="card"><h2>Most-read stories</h2>
-        ${ranked.length ? `<table><thead><tr><th>Story</th><th>Views</th><th>Helped</th></tr></thead><tbody>${ranked.slice(0, 20).map(([id, v]) =>
-          `<tr><td>${esc(titles[id] || id)}</td><td>${v.view}</td><td>${v.helped}</td></tr>`).join("")}</tbody></table>
-          <p class="muted">Counted once per reader visit; no personal data is stored.</p>` : `<p class="muted">No views counted yet.</p>`}
-      </div>
-      <div class="card"><h2>Subscribers</h2>
-        <div class="actions" style="margin:0 0 1rem"><button class="btn small" id="csv">Download list (CSV)</button><button class="btn small light" id="copy">Copy all emails</button><button class="btn small light" id="out">Sign out</button></div>
-        ${list.length ? `<table><thead><tr><th>Email</th><th>Joined</th><th></th></tr></thead><tbody>
-          ${list.map(s => `<tr><td>${esc(s.email)}</td><td>${esc(when(s.created_at))}</td><td><button class="btn small danger" data-rm="${esc(s.id)}">Remove</button></td></tr>`).join("")}
-        </tbody></table>` : `<p class="muted">No subscribers yet.</p>`}
-        <p class="muted">To email a story to everyone, use the <b>Email</b> button next to it under Posts.</p>
-      </div>`;
+      <div class="phead"><div><h1>Audience</h1><p class="muted">Your readers: subscribers, their questions, and the stories they read most.</p></div>
+        <button class="btn small light" id="out">Sign out</button></div>
+      <div class="kpis">${kpi("👥", list.length, "subscribers", week ? `+${week} this week` : "")}${kpi("💬", open.length, "questions waiting", "")}${kpi("👁", views, "story views", "")}${kpi("💚", helped, "“This helped me”", "")}</div>
+      <div class="aud"><div>
+        <div class="card"><div class="sec-h"><span class="sec-i">💬</span><div><h2>Questions from readers</h2><p class="muted">From the Ask page. Answer by email, or turn a question into a post.</p></div></div>
+          ${qs.length ? qs.map(q => `<div class="qcard${q.answered ? " done" : ""}">
+            <div class="qhead"><span class="mav" style="background:#2e5a45">${esc((q.name || "?")[0].toUpperCase())}</span><div><b>${esc(q.name || "Someone")}</b>${q.email ? ` · <a href="mailto:${esc(q.email)}">${esc(q.email)}</a>` : ""}<br><span class="muted">${esc(when(q.created_at))}</span></div>
+              <span class="tag ${q.answered ? "" : "warn"}">${q.answered ? "answered" : "waiting"}</span></div>
+            <p class="qtext">${esc(q.question)}</p>${q.replied_at ? `<p class="muted" style="margin:.3rem 0 0">✉ Replied ${esc(when(q.replied_at))}</p>` : ""}
+            <div class="qact"><button class="btn small gold" data-qpost="${esc(q.id)}">✦ Write a post</button>${q.email ? `<button class="btn small" data-qreply="${esc(q.id)}">✉ Reply by email</button>` : ""}<button class="btn small light" data-qdone="${esc(q.id)}" data-v="${!q.answered}">${q.answered ? "Reopen" : "✓ Answered"}</button><button class="btn small danger" data-qdel="${esc(q.id)}" title="Delete">🗑</button></div></div>`).join("")
+            : `<p class="muted">No questions yet. The Ask page is at <a href="./#/ask" target="_blank">#/ask</a>.</p>`}
+        </div></div>
+        <div>
+        <div class="card"><div class="sec-h"><span class="sec-i">📈</span><div><h2>Most-read stories</h2><p class="muted">Counted once per reader visit; no personal data.</p></div></div>
+          ${ranked.length ? ranked.slice(0, 10).map(([id, v]) => `<div class="bar"><div class="bar-t"><span>${esc(titles[id] || id)}</span><b>${v.view}</b></div><div class="bar-b"><i style="width:${Math.max(3, v.view / top * 100)}%"></i></div>${v.helped ? `<small>💚 ${v.helped} helped</small>` : ""}</div>`).join("")
+            : `<p class="muted">No views counted yet.</p>`}
+        </div>
+        <div class="card"><div class="sec-h"><span class="sec-i">👥</span><div><h2>Subscribers</h2><p class="muted">To email a story to everyone, use ✉ Email on the story under Posts.</p></div></div>
+          <div class="actions" style="margin:0 0 .8rem"><button class="btn small" id="csv">⬇ CSV</button><button class="btn small light" id="copy">Copy all emails</button></div>
+          ${list.length ? `<input id="sq" type="search" placeholder="Search subscribers" style="margin-bottom:.5rem"><div id="slist">${list.map(s => `<div class="srow" data-e="${esc(s.email.toLowerCase())}"><span class="mav" style="background:#a8844f">${esc(s.email[0].toUpperCase())}</span><div><b>${esc(s.email)}</b><br><span class="muted">joined ${esc(when(s.created_at))}</span></div><button class="btn small danger" data-rm="${esc(s.id)}" title="Remove">✕</button></div>`).join("")}</div>`
+            : `<p class="muted">No subscribers yet.</p>`}
+        </div></div></div>`;
+    const sq = $("#sq"); if (sq) sq.oninput = () => app.querySelectorAll(".srow").forEach(r => r.hidden = !r.dataset.e.includes(sq.value.trim().toLowerCase()));
     const qById = Object.fromEntries(qs.map(q => [String(q.id), q]));
     app.querySelectorAll("[data-qpost]").forEach(b => b.onclick = () => { tab = "posts"; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "posts")); editor(null, "A reader asked: " + qById[b.dataset.qpost].question + "\n\nMy answer, in notes:\n"); });
     app.querySelectorAll("[data-qdone]").forEach(b => b.onclick = async () => {
@@ -773,9 +899,9 @@
       d?.ok ? subscribers() : note("err", "Couldn't update (error " + d?.status + ").");
     });
     app.querySelectorAll("[data-qreply]").forEach(b => b.onclick = () => {
-      const q = qById[b.dataset.qreply], row = b.closest("tr");
-      row.insertAdjacentHTML("afterend", `<tr><td colspan="2"><label>Your reply to ${esc(q.name || "them")} <small>sent in the Arogyaveda email style, from your contact address</small></label>
-        <textarea id="rep-${esc(q.id)}">${esc(q.reply || "")}</textarea><div class="actions"><button class="btn" id="send-${esc(q.id)}">Send reply</button></div></td></tr>`);
+      const q = qById[b.dataset.qreply], row = b.closest(".qcard");
+      row.insertAdjacentHTML("beforeend", `<div><label>Your reply to ${esc(q.name || "them")} <small>sent in the Arogyaveda email style, from your contact address</small></label>
+        <textarea id="rep-${esc(q.id)}">${esc(q.reply || "")}</textarea><div class="actions"><button class="btn" id="send-${esc(q.id)}">Send reply</button></div></div>`);
       b.disabled = true;
       $("#send-" + q.id).onclick = async e => {
         const text = $("#rep-" + q.id).value.trim(); if (text.length < 2) return note("err", "Write the reply first.");
