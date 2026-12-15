@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /admin.html
-Sitemap: https://ganapathy0504-ui.github.io/arogyaveda/sitemap.xml
+Sitemap: https://www.ganaverse.com/arogyaveda/sitemap.xml

@@ -7,15 +7,15 @@
   <title>Let Go, Heal and Move On · Arogyaveda</title>
   <meta name="description" content="Sometimes the more we hold on, the more we hurt ourselves.">
   <!-- og:start -->
-  <link rel="canonical" href="https://ganapathy0504-ui.github.io/arogyaveda/stories/let-go-and-heal.html">
+  <link rel="canonical" href="https://www.ganaverse.com/arogyaveda/stories/let-go-and-heal.html">
   <meta property="og:site_name" content="Arogyaveda">
   <meta property="og:type" content="article">
   <meta property="og:title" content="Let Go, Heal and Move On">
   <meta property="og:description" content="Sometimes the more we hold on, the more we hurt ourselves.">
-  <meta property="og:url" content="https://ganapathy0504-ui.github.io/arogyaveda/stories/let-go-and-heal.html">
-  <meta property="og:image" content="https://ganapathy0504-ui.github.io/arogyaveda/images/ig/DALcJPEyh57.jpg">
+  <meta property="og:url" content="https://www.ganaverse.com/arogyaveda/stories/let-go-and-heal.html">
+  <meta property="og:image" content="https://www.ganaverse.com/arogyaveda/images/ig/DALcJPEyh57.jpg">
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Let Go, Heal and Move On","name":"Let Go, Heal and Move On","description":"Sometimes the more we hold on, the more we hurt ourselves.","image":"https://ganapathy0504-ui.github.io/arogyaveda/images/ig/DALcJPEyh57.jpg","author":{"@type":"Person","name":"Ghayathri Ganapathy"},"datePublished":"2024-09-21T12:12:16Z","mainEntityOfPage":"https://ganapathy0504-ui.github.io/arogyaveda/stories/let-go-and-heal.html","publisher":{"@type":"Organization","name":"Arogyaveda","logo":{"@type":"ImageObject","url":"https://ganapathy0504-ui.github.io/arogyaveda/images/logo.png"}}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Let Go, Heal and Move On","name":"Let Go, Heal and Move On","description":"Sometimes the more we hold on, the more we hurt ourselves.","image":"https://www.ganaverse.com/arogyaveda/images/ig/DALcJPEyh57.jpg","author":{"@type":"Person","name":"Ghayathri Ganapathy"},"datePublished":"2024-09-21T12:12:16Z","mainEntityOfPage":"https://www.ganaverse.com/arogyaveda/stories/let-go-and-heal.html","publisher":{"@type":"Organization","name":"Arogyaveda","logo":{"@type":"ImageObject","url":"https://www.ganaverse.com/arogyaveda/images/logo.png"}}}</script>
   <!-- og:end -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -211,6 +211,7 @@
 <script src="features.js"></script>
 <script src="posts.js"></script>
 <script src="instagram-posts.js"></script>
+<script src="tools.js"></script>
 <script>
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const fmt = d => new Date(d + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
@@ -406,19 +407,38 @@
     news.hidden = false;
     document.getElementById("news-h").textContent = N.heading || "Newsletter";
     document.getElementById("news-p").textContent = N.text || "";
-    news.onsubmit = async e => {
+    const subscribe = form => form.onsubmit = async e => {
       e.preventDefault();
-      const msg = news.querySelector(".news-msg"), btn = news.querySelector("button"), email = news.email.value.trim().toLowerCase();
+      const msg = form.querySelector(".news-msg"), btn = form.querySelector("button[type=submit]"), email = form.email.value.trim().toLowerCase();
       btn.disabled = true; msg.textContent = "Subscribing…";
       try {
         const r = await fetch(N.supabaseUrl.replace(/\/+$/, "") + "/rest/v1/subscribers", { method: "POST",
           headers: { apikey: N.supabaseAnonKey, Authorization: "Bearer " + N.supabaseAnonKey, "Content-Type": "application/json", Prefer: "return=minimal" },
           body: JSON.stringify({ email }) });
         msg.textContent = r.ok ? "Thank you! You're subscribed." : r.status === 409 ? "You're already subscribed. Thank you!" : "Sorry, that didn't work. Please try again later.";
-        if (r.ok) news.reset();
+        if (r.ok) form.reset();
       } catch { msg.textContent = "Sorry, that didn't work. Please check your connection."; }
       btn.disabled = false;
     };
+    subscribe(news);
+    // First visit: after a few seconds a small card invites the reader to subscribe. It shows once per device.
+    if (!localStorage.getItem("av-news-pop") && !/^#\/(unsubscribe|privacy|terms)/.test(location.hash)) setTimeout(() => {
+      localStorage.setItem("av-news-pop", "1");
+      const d = document.createElement("dialog"); d.className = "news-pop";
+      d.innerHTML = `<button type="button" class="pop-x" aria-label="Close">×</button>
+        <img src="images/logo.png" alt="" width="64" height="64">
+        <h3>${esc(N.heading || "Get new stories by email")}</h3>
+        <p>${esc(N.text || "")}</p>
+        <ul><li>New stories on nutrition, gut health and the mind</li><li>Simple, healthy Indian recipes</li><li>Once or twice a month, never spam</li><li>Unsubscribe any time with one click</li></ul>
+        <form><div class="news-row"><input type="email" name="email" required placeholder="Your email address" aria-label="Your email address" autocomplete="email"><button type="submit">Subscribe</button></div>
+        <p class="news-msg" role="status"></p></form>
+        <button type="button" class="pop-later">Maybe later</button>`;
+      document.body.append(d); subscribe(d.querySelector("form"));
+      d.querySelectorAll(".pop-x, .pop-later").forEach(b => b.onclick = () => d.close());
+      d.onclick = e => { if (e.target === d) d.close(); };   // a tap outside the card closes it
+      d.onclose = () => d.remove();
+      d.showModal();
+    }, 5000);
   }
   // Natural blinking on the About portrait: every 2.5-6 s at random, sometimes twice in a row.
   (function blinkLoop() {
