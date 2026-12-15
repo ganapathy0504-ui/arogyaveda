@@ -24,7 +24,7 @@
   <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#1f3d2f">
-  <link rel="stylesheet" href="style.css?v=menu1">
+  <link rel="stylesheet" href="style.css?v=feat1">
 </head>
 <body data-post="heal-to-love-again">
 <!-- Line icons, used with <svg class="icon"><use href="#i-name"/></svg> -->
@@ -50,6 +50,7 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></symbol>
   <symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 5a3 3 0 0 0-5.6 1.4A3 3 0 0 0 5 12a3 3 0 0 0 2 5 3 3 0 0 0 5 1.5z"/><path d="M12 5a3 3 0 0 1 5.6 1.4A3 3 0 0 1 19 12a3 3 0 0 1-2 5 3 3 0 0 1-5 1.5z"/><path d="M12 5v13.5"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
   <symbol id="i-portrait" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5"/></symbol>
 </svg>
 
@@ -181,6 +182,7 @@
         <li><a class="admin-link" href="admin.html" rel="nofollow"><svg class="icon"><use href="#i-lock"/></svg>Admin console</a></li>
         <li><a href="#/tools">Free tools</a></li>
         <li><a href="#/ask">Ask a question</a></li>
+        <li class="book-link" hidden><a href="#/book">Book a consultation</a></li>
         <li>Clinical Nutrition, SRIHER</li>
         <li>CBT · Trauma Therapy</li>
       </ul>
@@ -209,7 +211,7 @@
 </footer>
 
 <script src="settings.js"></script>
-<script src="features.js?v=tools2"></script>
+<script src="features.js?v=feat1"></script>
 <script src="posts.js"></script>
 <script src="instagram-posts.js"></script>
 <script src="tools.js"></script>
@@ -238,7 +240,7 @@
   const shareUrl = p => root + "stories/" + encodeURIComponent(p.id) + ".html";
   const media = p => {
     const [tint, icon] = LOOK[p.category] || LOOK.Nutrition;
-    return `<div class="media" style="--tint:${tint}"><svg class="icon"><use href="#i-${icon}"/></svg>${p.image ? `<img src="${esc(p.image)}" alt="" onerror="this.remove()">` : ""}</div>`;
+    return `<div class="media" style="--tint:${tint}"><svg class="icon"><use href="#i-${icon}"/></svg>${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.imageAlt || "")}" onerror="this.remove()">` : ""}</div>`;
   };
   const card = p => `
     <a class="card" href="#/post/${p.id}">
@@ -251,7 +253,9 @@
   const grid = list => list.length ? `<div class="grid">${list.map(card).join("")}</div>` : `<p class="empty">No stories here yet. Check back soon!</p>`;
   const head = (kicker, title, intro) => `<div class="page-head"><span class="kicker">${kicker}</span><h1>${title}</h1>${intro ? `<p>${intro}</p>` : ""}</div>`;
   const page = document.getElementById("page");
-  const posts = [...POSTS, ...(typeof IG_POSTS === "undefined" ? [] : IG_POSTS)].sort((a, b) => b.date.localeCompare(a.date));
+  const posts = [...POSTS, ...(typeof IG_POSTS === "undefined" ? [] : IG_POSTS)].filter(live).sort((a, b) => b.date.localeCompare(a.date));
+
+  let viewing = "";  // id of the story on screen, sent with newsletter sign-ups
 
   function home() {
     const [lead, ...rest] = posts;
@@ -279,13 +283,15 @@
         <span class="kicker">${kicker(p)}</span>
         <h1>${esc(p.title)}</h1>
         <div class="byline">By <b>${esc(S.name || "Ghayathri Ganapathy")}</b> · ${stamp(p)}</div>
+        ${listenBtn(p)}
       </header>
       ${p.videoFile ? `<div class="video"><video src="${esc(p.videoFile)}" controls playsinline preload="metadata"${p.image ? ` poster="${esc(p.image)}"` : ""}></video></div>` : p.video && /^[\w-]{6,20}$/.test(p.video) ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${p.video}" title="${esc(p.title)}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` : split ? "" : media(p)}
       ${split ? `<div class="split-row"><div class="split-media">${media(p)}</div><div class="split-text">` : ""}
       <p class="lead">${esc(p.summary)}</p>
-      ${p.ingredients ? `<div class="box"><h2>Ingredients</h2><ul>${p.ingredients.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>` : ""}
-      ${p.steps ? `<div class="box"><h2>Method</h2><ol>${p.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol></div>` : ""}
       <div class="body">${storyText(p)}</div>
+      ${recipeCard(p)}
+      ${pollBox(p)}
+      ${sourcesBox(p)}
       ${careNote(p)}
       ${tagChips(p)}
       ${seriesBox(p)}
@@ -294,7 +300,8 @@
       ${link ? `<p class="ai-note">Based on my <a href="${esc(link)}" target="_blank" rel="noopener">${SOURCE[p.source] || SOURCE.instagram}</a>${p.posted ? `, shared on ${when(p.posted)}` : ""}${p.ai ? ", written with the help of AI" : ""}.</p>` : p.ai ? `<p class="ai-note">Written with the help of AI.</p>` : ""}
       ${split ? "</div></div>" : ""}
     </article>
-    ${related(p)}`;
+    ${related(p)}
+    ${commentsBox(p)}`;
   }
 
   function shareBar(p) {
@@ -308,11 +315,13 @@
     </div>`;
   }
 
-  // Three more to read: same section first, then the newest others.
+  // Three more to read: same section first, then the most words shared in title and summary, then the newest.
+  const STOP = new Set("with your that this from what when have more into about them they than just like also does will been".split(" "));
+  const words = x => new Set(((x.title || "") + " " + (x.summary || "")).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)?.filter(w => !STOP.has(w)));
   function related(p) {
-    const others = posts.filter(x => x.id !== p.id);
-    const pick = [...others.filter(x => x.category === p.category), ...others.filter(x => x.category !== p.category)].slice(0, 3);
-    return pick.length ? `<section class="related wrap"><div class="section-head"><h2>Keep reading</h2></div>${grid(pick)}</section>` : "";
+    const mine = words(p), score = x => (x.category === p.category) * 1000 + [...words(x)].filter(w => mine.has(w)).length;
+    const pick = posts.filter(x => x.id !== p.id).map(x => [x, score(x)]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);  // stable sort keeps newest first on ties
+    return pick.length ? `<section class="related wrap"><div class="section-head"><h2>You may also like</h2></div>${grid(pick)}</section>` : "";
   }
 
   // Journal search: title, summary, text, section and ingredients.
@@ -331,6 +340,8 @@
     } else if (b.dataset.share) {
       navigator.share({ title: b.dataset.title, url: b.dataset.share }).catch(() => {});
     } else if ("print" in b.dataset) {
+      // on a recipe story, print just the recipe card
+      if (b.closest(".post") && page.querySelector(".recipe")) { document.body.classList.add("print-recipe"); addEventListener("afterprint", () => document.body.classList.remove("print-recipe"), { once: true }); }
       print();
     }
   });
@@ -338,17 +349,23 @@
   function route() {
     const path = location.hash.replace(/^#\/?/, "") || (document.body.dataset.post ? "post/" + document.body.dataset.post : "");  // "", "journal", "about", "post/<id>"
     const [name, id] = path.split("/");
-    let title = "Arogyaveda · Clinical Nutrition, Gut Health & Mind", html, after, extra;
+    let title = "Arogyaveda · Clinical Nutrition, Gut Health & Mind", html, after, extra, pv;
+    viewing = "";
+    if (window.speechSynthesis) speechSynthesis.cancel();  // stop reading aloud when leaving a story
     if (name === "post" && posts.find(p => p.id === id)) {
       const p = posts.find(p => p.id === id);
-      html = story(p); title = document.title; after = () => storyAfter(p);
+      html = story(p); title = document.title; after = () => storyAfter(p); viewing = p.id;
+    } else if (name === "post") {
+      html = `<div class="wrap narrow">${head("Not found", "Story not found", "This story isn't available. It may have moved, or it isn't published yet.")}<p class="empty"><a class="more" href="#/journal">See all stories</a></p></div>`; title = "Not found · Arogyaveda";
+    } else if (name === "preview" && (pv = previewPost())) {
+      html = `<div class="preview-ribbon" role="note">Preview</div>${story(pv)}`; title = document.title; after = () => storyAfter(pv, true);
     } else if (name === "journal") {
       html = `<div class="wrap">${head("All stories", "Journal", "Everything I've written, newest first.")}
         <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search stories, foods, feelings…" aria-label="Search stories"></label>
         <div id="results">${grid(posts)}</div></div>`; title = "Journal · Arogyaveda";
     } else if (TOPICS[name]) {
       const [cat, intro] = TOPICS[name];
-      html = `<div class="wrap">${head("Topic", cat, intro)}${grid(posts.filter(p => p.category === cat))}</div>`; title = cat + " · Arogyaveda";
+      html = `<div class="wrap">${head("Topic", cat, intro)}${name === "recipes" ? savedStrip() : ""}${grid(posts.filter(p => p.category === cat))}</div>`; title = cat + " · Arogyaveda";
     } else if (name === "privacy" || name === "terms") {
       html = document.getElementById(name + "-tpl").innerHTML; title = (name === "privacy" ? "Privacy Policy" : "Terms of Use") + " · Arogyaveda";
     } else if (name === "about") {
@@ -357,6 +374,7 @@
       ({ html, title, after } = extra);
     } else {
       html = home();
+      if (!name) after = () => track("home");
     }
     page.innerHTML = html;
     if (after) after();
@@ -390,7 +408,8 @@
       ${(a.training || []).length ? `<h3 class="creds-title">Training</h3><div class="training">${a.training.map(t =>
         `<div class="train"><span class="ti"><svg class="icon"><use href="#i-${esc(t.icon || "cap")}"/></svg></span><b>${esc(t.title)}</b><small>${esc(t.place || "")}</small></div>`).join("")}</div>` : ""}
       ${(a.focus || []).length ? `<h3 class="creds-title">Areas of focus</h3><ul class="focus">${a.focus.map(f =>
-        `<li><svg class="icon"><use href="#i-${esc(f.icon || "heart")}"/></svg>${esc(f.label)}</li>`).join("")}</ul>` : ""}`;
+        `<li><svg class="icon"><use href="#i-${esc(f.icon || "heart")}"/></svg>${esc(f.label)}</li>`).join("")}</ul>` : ""}
+      ${bookable() ? `<p class="about-book"><a class="btn-pill" href="#/book">Book a consultation</a></p>` : ""}`;
   }
   if (S.name) [document, ...[...document.querySelectorAll("template")].map(t => t.content)]
     .forEach(r => r.querySelectorAll(".who").forEach(e => e.textContent = S.name));
@@ -419,6 +438,10 @@
     news.hidden = false;
     document.getElementById("news-h").textContent = N.heading || "Newsletter";
     document.getElementById("news-p").textContent = N.text || "";
+    // Free download for subscribers (settings.leadMagnet), offered in both sign-up forms.
+    const LM = S.leadMagnet || {}, lmFile = /^(downloads\/[\w.-]+|https:\/\/\S+)$/.test(LM.file || "") ? LM.file : "";
+    const offer = lmFile ? `Subscribe and get the free ${LM.title || "guide"}.${LM.blurb ? " " + LM.blurb : ""}` : "";
+    if (offer) { const o = document.createElement("p"); o.className = "offer"; o.textContent = offer; document.getElementById("news-p").after(o); }
     const subscribe = form => form.onsubmit = async e => {
       e.preventDefault();
       const msg = form.querySelector(".news-msg"), btn = form.querySelector("button[type=submit]"), email = form.email.value.trim().toLowerCase();
@@ -426,21 +449,23 @@
       try {
         const r = await fetch(N.supabaseUrl.replace(/\/+$/, "") + "/rest/v1/subscribers", { method: "POST",
           headers: { apikey: N.supabaseAnonKey, Authorization: "Bearer " + N.supabaseAnonKey, "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ email }) });
+          body: JSON.stringify({ email, source: form.closest("dialog") ? "popup" : viewing || "home" }) });
         msg.textContent = r.ok ? "Thank you! You're subscribed." : r.status === 409 ? "You're already subscribed. Thank you!" : "Sorry, that didn't work. Please try again later.";
+        if (lmFile && (r.ok || r.status === 409)) msg.insertAdjacentHTML("beforeend", ` <a href="${esc(lmFile)}" download target="_blank" rel="noopener">Download your free ${esc(LM.title || "guide")}</a>`);
         if (r.ok) form.reset();
       } catch { msg.textContent = "Sorry, that didn't work. Please check your connection."; }
       btn.disabled = false;
     };
     subscribe(news);
     // First visit: after a few seconds a small card invites the reader to subscribe. It shows once per device.
-    if (!localStorage.getItem("av-news-pop") && !/^#\/(unsubscribe|privacy|terms)/.test(location.hash)) setTimeout(() => {
+    if (!localStorage.getItem("av-news-pop") && !/^#\/(unsubscribe|privacy|terms|preview)/.test(location.hash)) setTimeout(() => {
       localStorage.setItem("av-news-pop", "1");
       const d = document.createElement("dialog"); d.className = "news-pop";
       d.innerHTML = `<button type="button" class="pop-x" aria-label="Close">×</button>
         <img src="images/logo.png" alt="" width="64" height="64">
         <h3>${esc(N.heading || "Get new stories by email")}</h3>
         <p>${esc(N.text || "")}</p>
+        ${offer ? `<p class="offer">${esc(offer)}</p>` : ""}
         <ul><li>New stories on nutrition, gut health and the mind</li><li>Simple, healthy Indian recipes</li><li>Once or twice a month, never spam</li><li>Unsubscribe any time with one click</li></ul>
         <form><div class="news-row"><input type="email" name="email" required placeholder="Your email address" aria-label="Your email address" autocomplete="email"><button type="submit">Subscribe</button></div>
         <p class="news-msg" role="status"></p></form>
