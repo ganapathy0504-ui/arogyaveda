@@ -143,7 +143,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(ROOT, "too
   if (!env.SUPABASE_SERVICE_KEY || !env.BREVO_API_KEY) { console.log("Email isn't set up yet (SUPABASE_SERVICE_KEY / BREVO_API_KEY). See SETUP.md, Newsletter."); process.exit(env.KIND === "welcome" ? 0 : 1); }
   for (const k of ["SUPABASE_SERVICE_KEY", "BREVO_API_KEY"]) {
     env[k] = env[k].trim();
-    if (/\s/.test(env[k])) { console.error(`The GitHub secret ${k} has a line break or space inside it. Copy the key again and save the secret once more, as one line.`); process.exit(1); }
+    if (/\s|•/.test(env[k])) {
+      console.error(`The GitHub secret ${k} isn't a single clean key (${env[k].split(/\s+/).length} parts${env[k].includes("•") ? ", and it contains the hidden-dot characters: the masked text was copied, not the key itself" : ""}). Use the copy icon next to the key, then save the secret again.`);
+      process.exit(1);
+    }
   }
   const settings = vm.runInNewContext(fs.readFileSync(path.join(ROOT, "settings.js"), "utf8") + ";SETTINGS", {});
   run({ kind: env.KIND, id: env.ID, force: env.FORCE === "true", site: siteUrl(), settings, posts: loadPosts(), serviceKey: env.SUPABASE_SERVICE_KEY, brevoKey: env.BREVO_API_KEY })
