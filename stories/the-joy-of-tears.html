@@ -270,7 +270,8 @@
   function story(p) {
     document.title = p.title + " · Arogyaveda";
     const link = p.link || p.instagram;  // hand-written posts use "instagram", synced ones "source" + "link"
-    return `<article class="post">
+    const split = p.image && !p.videoFile && !(p.video && /^[\w-]{6,20}$/.test(p.video));  // a photo sits beside the text on wide screens
+    return `<article class="post${split ? " split" : ""}">
       <a class="back" href="#/journal">← All stories</a>
       <header>
         ${langSwitch(p)}
@@ -278,7 +279,8 @@
         <h1>${esc(p.title)}</h1>
         <div class="byline">By <b>${esc(S.name || "Ghayathri Ganapathy")}</b> · ${stamp(p)}</div>
       </header>
-      ${p.videoFile ? `<div class="video"><video src="${esc(p.videoFile)}" controls playsinline preload="metadata"${p.image ? ` poster="${esc(p.image)}"` : ""}></video></div>` : p.video && /^[\w-]{6,20}$/.test(p.video) ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${p.video}" title="${esc(p.title)}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` : media(p)}
+      ${p.videoFile ? `<div class="video"><video src="${esc(p.videoFile)}" controls playsinline preload="metadata"${p.image ? ` poster="${esc(p.image)}"` : ""}></video></div>` : p.video && /^[\w-]{6,20}$/.test(p.video) ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${p.video}" title="${esc(p.title)}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` : split ? "" : media(p)}
+      ${split ? `<div class="split-row"><div class="split-media">${media(p)}</div><div class="split-text">` : ""}
       <p class="lead">${esc(p.summary)}</p>
       ${p.ingredients ? `<div class="box"><h2>Ingredients</h2><ul>${p.ingredients.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>` : ""}
       ${p.steps ? `<div class="box"><h2>Method</h2><ol>${p.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol></div>` : ""}
@@ -289,6 +291,7 @@
       <div class="react">${helpedBtn(p)}</div>
       ${shareBar(p)}
       ${link ? `<p class="ai-note">Based on my <a href="${esc(link)}" target="_blank" rel="noopener">${SOURCE[p.source] || SOURCE.instagram}</a>${p.posted ? `, shared on ${when(p.posted)}` : ""}${p.ai ? ", written with the help of AI" : ""}.</p>` : p.ai ? `<p class="ai-note">Written with the help of AI.</p>` : ""}
+      ${split ? "</div></div>" : ""}
     </article>
     ${related(p)}`;
   }
