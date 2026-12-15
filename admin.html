@@ -190,6 +190,16 @@
       .cal { display: block; } .cal-w, .cal-d.out, .cal-d.none:not(.today) { display: none; } .cal-d { min-height: 0; margin-bottom: .3rem; } .cal-n i { display: inline; }
       .cal-p { white-space: normal; font-size: .85rem; padding: .3rem .5rem; } .modal { padding: 0; } .modal-in { height: 100vh; border-radius: 0; }
     }
+    /* round two: multiply, clients, guardrail */
+    .nbadge { background: var(--gold); color: #fff; border-radius: 999px; padding: 0 .45rem; font-size: .72rem; margin-left: .25rem; }
+    .pact { flex-wrap: wrap; } td { overflow-wrap: anywhere; } .modal-h { flex-wrap: wrap; }
+    .mbody { flex: 1; overflow: auto; padding: 1rem; } .mbody h4, .card.ai h4 { margin: 1rem 0 .2rem; color: var(--green); }
+    .mout { white-space: pre-wrap; background: #fff; border: 1px solid var(--rule); border-radius: 10px; padding: .6rem .8rem; margin: .3rem 0; overflow-wrap: anywhere; font-size: .92rem; }
+    .mout small { float: right; color: var(--muted); } .mout small.no { color: var(--red); }
+    .bub { max-width: 85%; width: fit-content; padding: .5rem .8rem; border-radius: 12px; margin: .35rem 0; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--rule); }
+    .bub.me { margin-left: auto; background: #e4f1e8; border-color: #cfe3d5; } .bub small { display: block; color: var(--muted); font-size: .72rem; }
+    .gclaim { border-top: 1px solid var(--rule); padding: .5rem 0; font-size: .88rem; overflow-wrap: anywhere; } .gclaim label.check { margin-top: .3rem; align-items: flex-start; }
+    .inl { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; } .inl select { width: auto; }
   </style>
 </head>
 <body>
@@ -202,6 +212,7 @@
     <button data-tab="calendar">Calendar</button>
     <button data-tab="settings">Site settings</button>
     <button data-tab="subscribers">Audience</button>
+    <button data-tab="people">Clients<b class="nbadge" id="unread" hidden></b></button>
     <button data-tab="mail">Mail</button>
     <button data-tab="tools">Tools</button>
     <button data-tab="connections">Connections</button>
@@ -321,9 +332,13 @@
     for (const [k, v] of Object.entries(schema.properties)) if (v.type === "array" && !Array.isArray(out[k])) out[k] = [];
     return out;
   }
-  function aiWrite(brief, photo, name, series) {
+  // tamil: the notes were spoken (dictated or a voice note) in Tamil, so the AI also fills the Tamil version.
+  function aiWrite(brief, photo, name, series, tamil) {
     const text = ((series ? `This post is part ${series.part || "?"} of my series "${series.name}". Series style: ${series.ai || series.intro || ""}\n\n` : "") + "My notes for the post:\n" + brief);
-    return ai(voice(name) + " Turn her notes (and photo, if given) into a finished post of about 350-600 words. For a recipe, put ingredients and steps in their own lists and keep the body to the story and tips.", text, POST_SCHEMA, photo);
+    const schema = { ...POST_SCHEMA, properties: { ...POST_SCHEMA.properties, ta_title: { type: "string" }, ta_summary: { type: "string" }, ta_body: { type: "string", description: "The post in Tamil; empty unless asked." } } };
+    return ai(voice(name) + " Turn her notes (and photo, if given) into a finished post of about 350-600 words. For a recipe, put ingredients and steps in their own lists and keep the body to the story and tips." +
+      " Her notes may be a rough spoken transcript (dictation or a voice note), possibly in Tamil or mixing Tamil and English: tidy it up, keep her meaning and her own way of saying things, and always write the post in English." +
+      (tamil ? " The notes were spoken in Tamil: also fill ta_title, ta_summary and ta_body with the same post in natural, warm everyday Tamil as spoken in Tamil Nadu." : " Leave ta_title, ta_summary and ta_body empty."), text, schema, photo);
   }
   const voice = name => `You write blog posts for Arogyaveda, the blog of ${name}, a clinical nutrition student whose work spans nutrition, gut health, recipes and the mind (CBT, trauma-informed care). Write in her voice: first person, warm, calm and plain-spoken, grounded in evidence, with an Indian food context. Use only facts she gives or well-established nutrition science; never invent studies, numbers, quotes or personal stories. No cures, diagnoses or medical promises; where it matters, gently suggest seeing a doctor or dietitian. No hashtags, emojis or markdown headings.`;
   // The ✦ AI button by each box in the post editor: writes (or improves) just that box, with the rest of the post as context.
@@ -340,7 +355,11 @@
   }
   const TA_SCHEMA = { type: "object", additionalProperties: false, required: ["title", "summary", "body"],
     properties: { title: { type: "string" }, summary: { type: "string" }, body: { type: "string" } } };
-  const aiTamil = post => ai("Translate this blog post into natural, warm, everyday Tamil as spoken in Tamil Nadu, not stiff literary Tamil. Keep the meaning, tone and paragraph breaks (blank lines). Keep food names people say in Tamil (ragi = கேழ்வரகு, etc.); keep medical or scientific terms understandable, adding the English word in brackets where it helps. Translate only; add nothing.",
+  // Other languages of a post: fields ta / hi / te = { title, summary, body }. [native name, English name, how to write it, food words]
+  const LANGS = { ta: ["தமிழ்", "Tamil", "natural, warm, everyday Tamil as spoken in Tamil Nadu, not stiff literary Tamil", "Keep food names people say in Tamil (ragi = கேழ்வரகு, etc.)"],
+    hi: ["हिन्दी", "Hindi", "natural, warm, everyday Hindi as people speak it at home, not stiff formal Hindi", "Keep food names people say in Hindi (ragi = रागी, etc.)"],
+    te: ["తెలుగు", "Telugu", "natural, warm, everyday Telugu as spoken in Andhra Pradesh and Telangana, not stiff literary Telugu", "Keep food names people say in Telugu (ragi = రాగి, etc.)"] };
+  const aiLang = (post, l) => ai(`Translate this blog post into ${LANGS[l][2]}. Keep the meaning, tone and paragraph breaks (blank lines). ${LANGS[l][3]}; keep medical or scientific terms understandable, adding the English word in brackets where it helps. Translate only; add nothing.`,
     `Title: ${post.title}\n\nSummary: ${post.summary}\n\nBody:\n${post.body}`, TA_SCHEMA);
 
   // ---------- media ----------
@@ -476,12 +495,12 @@
   function start() {
     const nav = document.getElementById("tabs"); nav.classList.remove("hidden");
     nav.querySelectorAll("button").forEach(b => b.onclick = () => show(b.dataset.tab));
-    show(tab);
+    show(tab); unread();
   }
   function show(t) {
     tab = t;
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
-    ({ dashboard, posts: postsList, calendar, settings: settingsForm, subscribers, mail: () => mail(), tools: toolsTab, connections })[t]();
+    ({ dashboard, posts: postsList, calendar, settings: settingsForm, subscribers, people, mail: () => mail(), tools: toolsTab, connections })[t]();
     scrollTo(0, 0);
   }
 
@@ -516,9 +535,10 @@
           <h3>${esc(p.title)}</h3><p>${esc((p.summary || "").slice(0, 120))}${(p.summary || "").length > 120 ? "…" : ""}</p>
           <div class="pshare">${shared(p)}</div>
           <div class="pact"><button class="btn small" data-edit="${i}">✎ Edit</button><button class="btn small light" data-mail="${i}" title="Email this story to newsletter subscribers">✉ Email</button>
-            <a class="btn small light" href="./#/post/${esc(p.id)}" target="_blank" rel="noopener" title="Open on the site">↗</a><button class="btn small danger" data-del="${i}" title="Delete">🗑</button></div></div></article>`).join("")
+            <button class="btn small light" data-mult="${i}" title="Multiply: turn this story into social posts">✦</button><a class="btn small light" href="./#/post/${esc(p.id)}" target="_blank" rel="noopener" title="Open on the site">↗</a><button class="btn small danger" data-del="${i}" title="Delete">🗑</button></div></div></article>`).join("")
         : `<div class="card"><p class="muted" style="margin:0">No stories match.</p></div>`;
       app.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editor(+b.dataset.edit));
+      app.querySelectorAll("[data-mult]").forEach(b => b.onclick = () => multiply(P[+b.dataset.mult]));
       app.querySelectorAll("[data-mail]").forEach(b => b.onclick = async () => {
         const p = P[+b.dataset.mail];
         if (!confirm(`Email "${p.title}" to all newsletter subscribers now?`)) return;
@@ -549,18 +569,36 @@
   }
 
   // index: the post's place in posts.js, or null for a new one. restored: a post from the autosave, shown instead of the saved one.
-  function editor(index, brief = "", restored = null) {
+  // opts.refresh: AI refresh suggestions to show; opts.full: the members-only text (false = it couldn't be loaded).
+  function editor(index, brief = "", restored = null, opts = {}) {
     const P = site.posts.data, isNew = index === null;
-    const p = restored ? structuredClone(restored) : isNew ? { date: today() } : P[index];
+    // A members-only story keeps only its teaser in posts.js: fetch the full text first, then draw the editor with it.
+    if (!isNew && !restored && P[index].members && !("full" in opts)) {
+      app.innerHTML = `<div class="card"><p class="muted">Loading the members-only text…</p></div>`;
+      Promise.resolve(sbFetch("member_content?select=body,ta,hi,te&post=eq." + encodeURIComponent(P[index].id))).then(r => r?.ok ? r.json() : null).catch(() => null)
+        .then(rows => editor(index, brief, null, { ...opts, full: rows ? rows[0] || {} : false }));
+      return;
+    }
+    const p0 = restored ? structuredClone(restored) : isNew ? { date: today() } : P[index], full = opts.full;
+    const p = full?.body ? { ...p0, body: full.body, ...Object.fromEntries(["ta", "hi", "te"].filter(l => full[l]).map(l => [l, { ...(p0[l] || {}), body: full[l] }])) } : p0;
+    const REV = site.settings.data.reviewers || [], R = opts.refresh;
     const AKEY = "av-autosave-" + (isNew ? "new" : P[index].id);
     let photo = null, video = null;    // new uploads: { data, url, ratio, bytes } / { data, name, size }
     const dis = server.ai ? "" : "disabled";
     app.innerHTML = `<div id="msg" class="msg" hidden></div>
       <div class="phead"><div><button class="btn small light" id="back">← All posts</button><h1 style="margin-top:.6rem">${isNew ? "New post" : "Edit post"}</h1></div></div>
       <div class="ed"><div class="ed-main">
+        ${R ? `<div class="card ai"><div class="sec-h"><span class="sec-i gold">🔄</span><div><h2>Refresh suggestions</h2><p class="muted">Nothing has changed yet: use what helps. Saving sets “Updated” to today.</p></div></div>
+          <h4>What may be outdated</h4><ul>${R.outdated.map(x => `<li>${esc(x)}</li>`).join("") || "<li>Nothing stood out.</li>"}</ul>
+          <h4>Newer evidence to look up</h4><ul>${R.search.map(x => `<li>${esc(x)} · <a href="https://scholar.google.com/scholar?q=${encodeURIComponent(x)}" target="_blank" rel="noopener">search</a></li>`).join("")}</ul>
+          <h4>Better titles</h4>${R.titles.map((t, i) => `<div class="chk"><div>${esc(t)}</div><button class="btn small light" type="button" data-rtitle="${i}">Use this title</button></div>`).join("")}
+          <h4>A new opening</h4><div class="mout">${esc(R.opening)}</div><button class="btn small light" type="button" id="useOpen">Use this opening</button></div>` : ""}
         <div class="card ai aihero">
           <div class="sec-h"><span class="sec-i gold">✦</span><div><h2>AI writer</h2><p class="muted">Jot down notes, points or a recipe (and add a photo if you like). The AI drafts the whole post in your voice; you can change everything before publishing.${server.ai ? "" : " <b>Add the Groq key in Connections to switch it on.</b>"}</p></div></div>
           <textarea id="brief" placeholder="e.g. Why I soak ragi overnight: easier to digest, more iron absorbed, my mother's ragi dosa recipe…">${esc(brief)}</textarea>
+          <div class="inl" style="margin-top:.6rem"><select id="vLang" aria-label="Language you speak in"><option value="en-IN">English (India)</option><option value="ta-IN">தமிழ் Tamil</option></select>
+            <button class="btn small light" type="button" id="speak">🎤 Speak</button><label class="btn small light" for="vnote" style="margin:0">⬆ Upload a voice note</label><input id="vnote" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm" hidden></div>
+          <div class="minfo" id="vInfo"></div>
           <div class="actions"><button class="btn gold" id="ai" ${dis}>✦ Write the post</button><span class="muted">Each box below also has its own ✦ AI button.</span></div>
         </div>
         <div class="card">
@@ -589,13 +627,13 @@
           <div class="sec-h"><span class="sec-i">📊</span><div><h2>Poll or quiz</h2><p class="muted">Optional: a quick question at the end of the story. In a quiz, each answer shows its own result.</p></div></div>
           <div id="pollBox"></div>
         </div>
-        <div class="card">
-          <div class="sec-h"><span class="sec-i">அ</span><div><h2>தமிழ் version</h2><p class="muted">Optional; readers can switch language on the story.</p></div></div>
-          <div class="actions" style="margin-top:0"><button class="btn gold small" id="tamil" ${dis}>✦ Translate to Tamil</button><span class="muted">Translates the English above. Please read it through.</span></div>
-          <label>Tamil title</label><input id="taTitle" lang="ta" value="${esc(p.ta?.title)}">
-          <label>Tamil summary</label><textarea id="taSummary" lang="ta" style="min-height:4rem">${esc(p.ta?.summary)}</textarea>
-          <label>Tamil story</label><textarea id="taBody" lang="ta" class="tall">${esc(p.ta?.body)}</textarea>
-        </div>
+        ${Object.entries(LANGS).map(([l, [nat, en]]) => `<div class="card">
+          <div class="sec-h"><span class="sec-i">${nat[0]}</span><div><h2>${nat} version</h2><p class="muted">Optional; readers can switch language on the story.</p></div></div>
+          <div class="actions" style="margin-top:0"><button class="btn gold small" type="button" data-tr="${l}" ${dis}>✦ Translate to ${en}</button><span class="muted">Translates the English above. Please read it through.</span></div>
+          <label>${en} title</label><input id="${l}Title" lang="${l}" value="${esc(p[l]?.title)}">
+          <label>${en} summary</label><textarea id="${l}Summary" lang="${l}" style="min-height:4rem">${esc(p[l]?.summary)}</textarea>
+          <label>${en} story</label><textarea id="${l}Body" lang="${l}" class="tall">${esc(p[l]?.body)}</textarea>
+        </div>`).join("")}
       </div>
       <aside class="ed-side">
         <div class="card side">
@@ -607,7 +645,7 @@
           <label>Publish on <small>India time; empty = now</small></label><input id="pubAt" type="datetime-local" value="${p.publishAt ? istDate(p.publishAt) : ""}">
           <button class="btn wide" id="save"></button>
           <div class="actions" style="margin-top:.5rem"><button class="btn light small" id="saveDraft" type="button">Save draft</button><button class="btn light small" id="preview" type="button">👁 Preview</button></div>
-          <div class="muted" id="status" style="margin-top:.4rem">${p.draft ? "This is a draft: not on the website yet." : status(p) === "sched" ? "Scheduled: goes live " + esc(shortDate(p.publishAt)) + "." : ""}</div>
+          <div class="muted" id="status" style="margin-top:.4rem">${p.draft ? "This is a draft: not on the website yet." : status(p) === "sched" ? "Scheduled: goes live " + esc(shortDate(p.publishAt)) + "." : ""}</div><div id="guard"></div>
         </div>
         <div class="card side">
           <h3>🖼 Photo</h3>
@@ -632,6 +670,21 @@
           <label>Series <small>the AI follows its style</small></label><select id="series"><option value="">None</option>${(site.settings.data.series || []).map(x => `<option ${x.name === p.series ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
           <label>Part number</label><input id="part" type="number" min="1" max="99" value="${esc(p.part || "")}">
           <label>Tags <small>comma separated</small></label><input id="tags" value="${esc((p.tags || []).join(", "))}" placeholder="sleep, PCOS">
+          <label class="check"><input type="checkbox" id="members" ${p.members ? "checked" : ""}>⭐ Members only</label>
+          <div id="memBox" ${p.members ? "" : "hidden"}><label>Course <small>optional, a members' series</small></label><input id="course" value="${esc(p.course)}" placeholder="21-day gut reset">
+            <label>Lesson number</label><input id="lesson" type="number" min="1" max="365" value="${esc(p.lesson || "")}">
+            <p class="muted" style="margin:.5rem 0 0">Everyone sees the title, summary and first paragraph; members see the rest. Hindi and Telugu keep only their first paragraph.</p></div>
+        </div>
+        <div class="card side">
+          <h3>🩺 Expert review</h3><p class="muted" style="margin:0">Only when a qualified person really read and approved it.</p>
+          ${REV.length ? `<label>Pick a reviewer</label><select id="revPick"><option value="">Choose…</option>${REV.map((r, i) => `<option value="${i}">${esc(r.name)}${r.credential ? ", " + esc(r.credential) : ""}</option>`).join("")}</select>` : ""}
+          <label>Reviewed by</label><input id="revName" value="${esc(p.reviewedBy?.name)}" placeholder="Dr …">
+          <label>Credential</label><input id="revCred" value="${esc(p.reviewedBy?.credential)}" placeholder="MD, Gastroenterology">
+          <label>Reviewed on</label><input id="revOn" type="date" value="${esc(p.reviewedOn)}">
+        </div>
+        <div class="card side">
+          <h3>✦ Multiply</h3><p class="muted" style="margin:0">One story into a carousel, a Reel script, WhatsApp, Pinterest, X and YouTube Shorts posts.</p>
+          <button class="btn gold wide" id="mult" type="button" ${dis}>✦ Multiply</button>
         </div>
         <div class="card side">
           <h3>📸 Instagram slides</h3>
@@ -688,8 +741,9 @@
       const b = $("#ai"); b.disabled = true; b.textContent = "✦ Writing… (about a minute)";
       try {
         const ser = (site.settings.data.series || []).find(x => x.name === $("#series").value);
-        const d = await aiWrite(brief, photo?.data, site.settings.data.name, ser && { ...ser, part: $("#part").value });
+        const d = await aiWrite(brief, photo?.data, site.settings.data.name, ser && { ...ser, part: $("#part").value }, spokenTa);
         $("#title").value = d.title; $("#category").value = d.category; $("#summary").value = d.summary; $("#body").value = d.body;
+        if (spokenTa && d.ta_body) { $("#taTitle").value = d.ta_title || ""; $("#taSummary").value = d.ta_summary || ""; $("#taBody").value = d.ta_body; }
         $("#ingredients").value = d.ingredients.join("\n"); $("#steps").value = d.steps.join("\n");
         if (d.ingredients.length || d.steps.length) $("details.recipe").open = true;
         if (isNew && !$("#pid").dataset.touched) $("#pid").value = slug(d.title);
@@ -698,16 +752,54 @@
       } catch (e) { note("err", e.message); }
       b.disabled = false; b.textContent = "✦ Write the post";
     };
-    $("#tamil").onclick = async () => {
+    app.querySelectorAll("[data-tr]").forEach(b => b.onclick = async () => {
       if (!$("#title").value.trim() || !$("#body").value.trim()) return note("err", "Write the English post first.");
-      const b = $("#tamil"); b.disabled = true; b.textContent = "✦ Translating…";
+      const l = b.dataset.tr, label = b.textContent; b.disabled = true; b.textContent = "✦ Translating…";
       try {
-        const t = await aiTamil({ title: $("#title").value, summary: $("#summary").value, body: $("#body").value });
-        $("#taTitle").value = t.title; $("#taSummary").value = t.summary; $("#taBody").value = t.body;
-        note("ok", "Tamil version ready. Read it through before publishing.");
+        const t = await aiLang({ title: $("#title").value, summary: $("#summary").value, body: $("#body").value }, l);
+        $("#" + l + "Title").value = t.title; $("#" + l + "Summary").value = t.summary; $("#" + l + "Body").value = t.body;
+        note("ok", LANGS[l][1] + " version ready. Read it through before publishing.");
       } catch (e) { note("err", e.message); }
-      b.disabled = false; b.textContent = "✦ Translate to Tamil";
+      b.disabled = false; b.textContent = label;
+    });
+    // Voice to post: live dictation (the browser's own speech recognition) or a recorded voice note, added to the notes.
+    let spokenTa = false, rec = null;
+    const addBrief = t => { const el = $("#brief"); if (!el) return rec?.stop(); t = t.trim(); if (!t) return;
+      el.value = (el.value.trim() ? el.value.trimEnd() + " " : "") + t; if ($("#vLang").value === "ta-IN") spokenTa = true; };
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { $("#speak").disabled = true; $("#speak").title = "This browser can't take dictation. Try Chrome, or upload a voice note."; }
+    $("#speak").onclick = () => {
+      if (rec) return rec.stop();
+      const listening = "Listening… press Stop when you're done.";
+      rec = new SR(); rec.lang = $("#vLang").value; rec.continuous = true; rec.interimResults = true;
+      rec.onresult = e => { let heard = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) addBrief(r[0].transcript); else heard += r[0].transcript; }
+        const v = $("#vInfo"); if (v) v.textContent = heard ? "… " + heard : listening; };
+      rec.onerror = e => note("err", e.error === "not-allowed" ? "The microphone isn't allowed. Allow it from the browser's address bar and try again." : "Dictation stopped (" + e.error + ").");
+      rec.onend = () => { rec = null; const s = $("#speak"), v = $("#vInfo"); if (s) s.textContent = "🎤 Speak"; if (v) v.textContent = ""; };
+      rec.start(); $("#speak").textContent = "⏹ Stop"; $("#vInfo").textContent = listening;
     };
+    $("#vnote").onchange = async e => {
+      const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+      if (f.size > 25 * 1048576) return note("err", "That recording is " + size(f.size) + ". Up to 25 MB fits: record a shorter note.");
+      const info = $("#vInfo"); info.textContent = "Turning your voice note into text…";
+      try {
+        const fd = new FormData(); fd.append("file", f, f.name || "voice-note"); fd.append("model", "whisper-large-v3"); fd.append("language", $("#vLang").value === "ta-IN" ? "ta" : "en");
+        const r = await asOwner(API + "/ai/audio/transcriptions", { method: "POST", body: fd });   // multipart: the browser sets the Content-Type
+        if (!r) throw new Error(offline);
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.message || j.error?.message || "Transcription error " + r.status);
+        if (!String(j.text || "").trim()) throw new Error("No words were heard in that recording.");
+        addBrief(j.text); info.textContent = ""; note("ok", "Your voice note is in the notes box. Press ✦ Write the post when you're ready.");
+      } catch (err) { info.textContent = ""; note("err", err.message); }
+    };
+    $("#members").onchange = e => $("#memBox").hidden = !e.target.checked;
+    if ($("#revPick")) $("#revPick").onchange = e => { const r = REV[e.target.value]; if (!r) return; $("#revName").value = r.name; $("#revCred").value = r.credential || ""; if (!$("#revOn").value) $("#revOn").value = today(); };
+    $("#mult").onclick = () => { const post = build(); if (!post.body) return note("err", "Write the story first."); multiply(post); };
+    if (R) {
+      app.querySelectorAll("[data-rtitle]").forEach(b => b.onclick = () => { $("#title").value = R.titles[b.dataset.rtitle]; $("#title").dispatchEvent(new Event("input", { bubbles: true })); b.textContent = "Used ✓"; });
+      $("#useOpen").onclick = () => { const el = $("#body"), parts = el.value.split(/\n\s*\n/); parts[0] = R.opening.trim(); el.value = parts.join("\n\n"); el.dispatchEvent(new Event("input", { bubbles: true })); $("#useOpen").textContent = "Used ✓"; };
+    }
+    if (full === false) note("err", "This members-only story's full text couldn't be loaded (sign in under Audience, or run the database update). Saving is off so nothing is lost.");
     $("#slides").onclick = async () => {
       const img = photo?.url || p.image;
       const urls = await makeSlides({ title: $("#title").value.trim(), category: $("#category").value, summary: $("#summary").value.trim(), body: $("#body").value.trim() }, img, site.settings.data);
@@ -731,8 +823,14 @@
       const tags = $("#tags").value.split(",").map(t => t.trim()).filter(Boolean);
       if (tags.length) post.tags = tags; else delete post.tags;
       if ($("#series").value) { post.series = $("#series").value; post.part = +$("#part").value || undefined; } else { delete post.series; delete post.part; }
-      const ta = { title: $("#taTitle").value.trim(), summary: $("#taSummary").value.trim(), body: $("#taBody").value.trim().replace(/\r/g, "") };
-      if (ta.body) post.ta = ta; else delete post.ta;
+      for (const l in LANGS) { const t = { title: $("#" + l + "Title").value.trim(), summary: $("#" + l + "Summary").value.trim(), body: $("#" + l + "Body").value.trim().replace(/\r/g, "") };
+        if (t.body) post[l] = t; else delete post[l]; }
+      if ($("#members").checked) { post.members = true; const c = $("#course").value.trim(), n = Math.round(+$("#lesson").value);
+        if (c) post.course = c; else delete post.course; if (c && n > 0) post.lesson = n; else delete post.lesson; }
+      else { delete post.members; delete post.course; delete post.lesson; }
+      const rv = $("#revName").value.trim();
+      if (rv) { post.reviewedBy = { name: rv, credential: $("#revCred").value.trim() }; if ($("#revOn").value) post.reviewedOn = $("#revOn").value; else delete post.reviewedOn; }
+      else { delete post.reviewedBy; delete post.reviewedOn; }
       if (!$("#share").disabled) { if ($("#share").checked) delete post.share; else post.share = false; }
       const at = pubFuture(); if (at) { post.publishAt = at; post.date = at.slice(0, 10); } else delete post.publishAt;
       for (const k of ["seo", "imageAlt"]) { const v = $("#" + k).value.trim().replace(/\s+/g, " "); if (v) post[k] = v; else delete post[k]; }
@@ -785,12 +883,33 @@
       b.disabled = false; b.textContent = "✦ AI fill";
     };
     // Check my post: suggestions she applies one by one; the AI never rewrites the post.
+    const runCheck = () => ai("You are a careful copy editor for Arogyaveda, a health and nutrition blog by a clinical nutrition student in India. You suggest; you never rewrite the post. Indian English spelling (colour, fibre) and Indian or Tamil food words are correct.",
+      `Title: ${$("#title").value}\n\nSummary: ${$("#summary").value}\n\nStory:\n${$("#body").value}`, CHECK_SCHEMA);
+    // Guardrail (Site settings): before publishing, each flagged health claim needs a source or a reason it's fine.
+    const guard = async () => {
+      const g = $("#guard"), b = $("#save"); b.disabled = true; g.innerHTML = `<p class="muted">Checking health claims before publishing…</p>`;
+      let claims;
+      try { claims = (await runCheck()).claims.filter(c => c?.claim); }
+      catch (e) { b.disabled = false; g.innerHTML = ""; return note("err", "The health-claim check couldn't run, so publishing waits: " + e.message + " (The check can be switched off in Site settings › Publishing checks.)"); }
+      b.disabled = false;
+      if (!claims.length) { g.innerHTML = ""; return save(false, true); }
+      g.innerHTML = `<div class="msg info" style="margin:.8rem 0 0">Before publishing, settle each health claim.</div>${claims.map((c, i) => `<div class="gclaim"><b>${esc(c.claim)}</b><br><span class="muted">${esc(c.why || "")}</span>
+        <label class="check"><input type="radio" name="gc${i}" value="src">I added a source / a doctor note</label>
+        <label class="check"><input type="radio" name="gc${i}" value="ok">This is fine as it is</label><input class="gwhy" placeholder="Why it's fine as it is" aria-label="Reason" hidden></div>`).join("")}
+        <button class="btn wide" id="gGo" type="button">${esc(b.textContent)} now</button>`;
+      g.querySelectorAll(".gclaim").forEach(d => d.onchange = () => { d.querySelector(".gwhy").hidden = d.querySelector("input:checked")?.value !== "ok"; });
+      $("#gGo").onclick = () => {
+        const open = [...g.querySelectorAll(".gclaim")].filter(d => { const v = d.querySelector("input:checked")?.value; return !v || v === "ok" && !d.querySelector(".gwhy").value.trim(); }).length;
+        if (open) return note("err", `Settle ${open === 1 ? "1 more claim" : open + " more claims"} first. “This is fine as it is” needs a reason.`);
+        g.innerHTML = ""; save(false, true);
+      };
+      g.scrollIntoView({ block: "nearest" });
+    };
     $("#check").onclick = async () => {
       const body = $("#body").value; if (!body.trim()) return note("err", "Write the story first.");
       const b = $("#check"); b.disabled = true; b.textContent = "✦ Reading your post…";
       try {
-        const o = await ai("You are a careful copy editor for Arogyaveda, a health and nutrition blog by a clinical nutrition student in India. You suggest; you never rewrite the post. Indian English spelling (colour, fibre) and Indian or Tamil food words are correct.",
-          `Title: ${$("#title").value}\n\nSummary: ${$("#summary").value}\n\nStory:\n${body}`, CHECK_SCHEMA);
+        const o = await runCheck();
         const fixes = o.fixes.filter(f => f?.original && f.fix && f.original !== f.fix), notes = o.readability.filter(Boolean), titles = o.titles.filter(Boolean).slice(0, 3), claims = o.claims.filter(c => c?.claim);
         const tick = html => `<label class="check" style="margin:.3rem 0;align-items:flex-start"><input type="checkbox" style="margin-top:.3rem">${html}</label>`;
         $("#checkOut").innerHTML = `<h4>Spelling and grammar</h4>${fixes.length ? fixes.map((f, i) => `<div class="chk"><div><del>${esc(f.original)}</del> → <ins>${esc(f.fix)}</ins></div><button class="btn small" type="button" data-fix="${i}">Apply</button></div>`).join("") : `<p class="muted">No mistakes found.</p>`}
@@ -825,7 +944,8 @@
       $("#rsY").onclick = () => { clearInterval(timer); editor(index, brief, kept.post); };
       $("#rsN").onclick = () => { localStorage.removeItem(AKEY); m.hidden = true; };
     } else if (kept) localStorage.removeItem(AKEY);
-    const save = async draft => {
+    const save = async (draft, cleared) => {
+      if (full === false) return note("err", "This members-only story's full text couldn't be loaded, so saving is off to keep it safe. Sign in under Audience (or run the database update), then open it again.");
       const yt = $("#yt").value.trim();
       if (yt && !ytId(yt)) return note("err", "That YouTube link wasn't recognised.");
       const post = build(), id = post.id;
@@ -835,6 +955,9 @@
       if (isNew && site.posts.data.some(x => x.id === id)) return note("err", "Another post already uses this web address. Change it slightly.");
       if ((post.sources || []).some(s => s.url && !/^https?:\/\/\S+$/.test(s.url))) return note("err", "A source link must start with https://");
       if (post.poll && (!post.poll.question || post.poll.options.length < 2 || post.poll.options.length > 6)) return note("err", "The poll needs a question and 2 to 6 answers (or remove it).");
+      if (post.reviewedBy && !post.reviewedOn) return note("err", "Add the date it was reviewed (Expert review).");
+      if (!draft && !cleared && site.settings.data.guardrail) return guard();
+      if (R && !draft) post.updatedOn = today();
       if (isNew || (P[index] && P[index].draft && !draft)) post.posted = new Date().toISOString().replace(/\.\d+Z$/, "Z");
       const btns = [$("#save"), $("#saveDraft")], status = $("#status"); btns.forEach(x => x.disabled = true);
       try {
@@ -842,12 +965,22 @@
         const stamp = Date.now().toString(36);
         if (photo) { status.textContent = "Uploading photo…"; post.image = `images/posts/${id}-${stamp}.jpg`; await writeFile(post.image, photo.data, "Photo for " + post.title); }
         if (video) { status.textContent = "Uploading video… this can take a minute"; post.videoFile = `videos/${id}-${stamp}.mp4`; await writeFile(post.videoFile, video.data, "Video for " + post.title); }
+        const was = !isNew && P[index]?.members;
+        if (post.members) {   // the full text goes to the members' table first; posts.js keeps the first paragraph
+          status.textContent = "Saving the members-only text…";
+          const r = await sbFetch("member_content", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({ post: id, body: post.body, ta: post.ta?.body || null, hi: post.hi?.body || null, te: post.te?.body || null, updated_at: new Date().toISOString() }) });
+          if (!r?.ok) throw new Error(!r ? "Sign in under Audience first: the members-only text is kept in your database." : [400, 404].includes(r.status) ? NEED_DB : "Couldn't save the members-only text (error " + r.status + ").");
+          const first = t => String(t || "").split(/\n\s*\n/)[0].trim();
+          post.body = first(post.body); for (const l in LANGS) if (post[l]) post[l] = { ...post[l], body: first(post[l].body) };
+        }
         status.textContent = "Saving post…";
         await loadSite();   // fresh copy, in case something changed meanwhile
         const file = site.posts, at = file.data.findIndex(x => x.id === id);
         if (at >= 0 && isNew) throw new Error("Another post already uses this web address. Change it slightly.");
         if (at >= 0) file.data[at] = post; else file.data.unshift(post);
         await writeData("posts.js", "POSTS", file, (draft ? "Draft: " : post.publishAt ? "Schedule post: " : isNew || p.draft ? "New post: " : "Edit post: ") + post.title);
+        if (was && !post.members) await Promise.resolve(sbFetch("member_content?post=eq." + encodeURIComponent(id), { method: "DELETE" })).catch(() => null);   // a stale copy would only be readable by members
         localStorage.removeItem(AKEY); clearInterval(timer);
         await loadSite(); postsList();
         note("ok", draft ? "Draft saved. It isn't on the website until you publish it." : post.publishAt ? `Scheduled. It goes live by itself on ${shortDate(post.publishAt)}.` :
@@ -945,10 +1078,12 @@
     const S = structuredClone(site.settings.data), A = S.about = S.about || {}, so = S.social = S.social || {}, N = S.newsletter = S.newsletter || {}, C = S.contact = S.contact || {};
     A.training = A.training || []; A.focus = A.focus || []; const SER = S.series = S.series || [];
     const LM = S.leadMagnet = S.leadMagnet || {}, CO = S.consult = S.consult || {}; CO.services = CO.services || [];
+    const MEM = S.membership = S.membership || {}; MEM.perks = MEM.perks || []; const WA = S.whatsapp = S.whatsapp || {}, CH = S.chat = S.chat || {}, RV = S.reviewers = S.reviewers || [];
     const iconSel = v => `<select>${ICONS.map(i => `<option ${i === v ? "selected" : ""}>${i}</option>`).join("")}</select>`;
     const SECS = [["s-name", "👤", "Name and text"], ["s-about", "📖", "About page"], ["s-series", "📚", "Series"], ["s-sessions", "📅", "Sessions"],
       ["s-contact", "✉️", "Contact"], ["s-social", "🔗", "Social media"], ["s-news", "📰", "Newsletter"],
-      ["s-lead", "🎁", "Free download"], ["s-consult", "🩺", "Consultations"]];
+      ["s-lead", "🎁", "Free download"], ["s-consult", "🩺", "Consultations"], ["s-member", "⭐", "Membership"], ["s-wa", "🟢", "WhatsApp"],
+      ["s-chat", "💬", "Ask Arogyaveda"], ["s-checks", "✅", "Publishing checks"]];
     const sec = (i, sub) => { const [id, icon, title] = SECS[i]; return `<div class="sec-h" id="${id}"><span class="sec-i">${icon}</span><div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`; };
     const draw = () => {
       app.innerHTML = `<div id="msg" class="msg" hidden></div>
@@ -1025,6 +1160,29 @@
         <button class="btn small light" id="addSvc" type="button">+ Add service</button>
         <label>Payment link <small>optional, such as a Razorpay payment page</small></label><input data-k="consult.payLink" value="${esc(CO.payLink)}" placeholder="https://rzp.io/l/…">
       </div>
+      <div class="card">${sec(9, "A paid circle with members-only stories and courses. The Join page (#/join) shows the perks, the price and your payment link.")}
+        <label class="check"><input type="checkbox" id="memOn" ${MEM.on ? "checked" : ""}>Show the Join page</label>
+        <div class="row"><div><label>Name</label><input data-k="membership.title" value="${esc(MEM.title)}" placeholder="Arogyaveda Circle"></div>
+          <div><label>Price</label><input data-k="membership.price" value="${esc(MEM.price)}" placeholder="₹199/month"></div></div>
+        <label>Perks</label>
+        <div id="perks">${MEM.perks.map((x, i) => `<div class="list-row" style="grid-template-columns:1fr auto" data-i="${i}"><input value="${esc(x)}" placeholder="A members-only story every week" aria-label="Perk"><button class="btn small danger" type="button" data-rm-perk title="Remove">✕</button></div>`).join("")}</div>
+        <button class="btn small light" id="addPerk" type="button">+ Add perk</button>
+        <label>Payment link <small>such as a Razorpay subscription page</small></label><input data-k="membership.payLink" value="${esc(MEM.payLink)}" placeholder="https://rzp.io/l/…">
+        <p class="muted" style="margin:.5rem 0 0">After paying, people sign in with the same email. Switch their membership on under Clients.</p>
+      </div>
+      <div class="card">${sec(10, "Your WhatsApp channel: “Join on WhatsApp” shows in the footer and after each story, and Multiply offers “Copy for my channel”.")}
+        <label>Channel link</label><input data-k="whatsapp.channel" value="${esc(WA.channel)}" placeholder="https://whatsapp.com/channel/…">
+      </div>
+      <div class="card">${sec(11, "Ask Arogyaveda answers readers from your published stories using AI.")}
+        <label class="check"><input type="checkbox" id="chatOn" ${CH.on ? "checked" : ""}>Show the Ask Arogyaveda chat on the site</label>
+      </div>
+      <div class="card">${sec(12, "Checks before a story goes live, and the experts who review your stories.")}
+        <label class="check"><input type="checkbox" id="guardOn" ${S.guardrail ? "checked" : ""}>Health-claim check before publishing</label>
+        <p class="muted" style="margin:.2rem 0 0">Publish and Schedule first look for health claims. Each one needs a source, a doctor note or your reason before the story goes live. Drafts are never stopped.</p>
+        <label>Reviewers <small>name and credential; pick them in the post editor</small></label>
+        <div id="reviewers">${RV.map((x, i) => `<div class="list-row" style="grid-template-columns:1fr 1fr auto" data-i="${i}"><input value="${esc(x.name)}" placeholder="Dr A. Example" aria-label="Reviewer name"><input value="${esc(x.credential)}" placeholder="MD, Gastroenterology" aria-label="Credential"><button class="btn small danger" type="button" data-rm-rev title="Remove">✕</button></div>`).join("")}</div>
+        <button class="btn small light" id="addRev" type="button">+ Add reviewer</button>
+      </div>
       </div></div>
       <div class="savebar"><span class="muted" id="status">Changes go live on the website a few minutes after saving.</span><button class="btn" id="save">Save settings</button></div>`;
       app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => scrollTo(0, $("#" + b.dataset.go).closest(".card").getBoundingClientRect().top + scrollY - 80));
@@ -1040,6 +1198,9 @@
       wireDrops();
       $("#addSvc").onclick = () => { collect(); CO.services.push({ name: "", minutes: "", price: "" }); draw(); };
       app.querySelectorAll("[data-rm-svc]").forEach(b => b.onclick = () => { b.closest("[data-i]").remove(); collect(); draw(); });
+      $("#addPerk").onclick = () => { collect(); MEM.perks.push(""); draw(); };
+      $("#addRev").onclick = () => { collect(); RV.push({ name: "", credential: "" }); draw(); };
+      app.querySelectorAll("[data-rm-perk], [data-rm-rev]").forEach(b => b.onclick = () => { b.closest("[data-i]").remove(); collect(); draw(); });
       if ($("#lmRm")) $("#lmRm").onclick = () => { collect(); delete LM.file; draw(); note("info", "Removed from the site once you save. (The file stays in the repository.)"); };
       $("#lmFile").onchange = async e => {
         const f = e.target.files[0]; if (!f) return;
@@ -1072,6 +1233,9 @@
       CO.on = $("#coOn").checked;
       CO.services = [...app.querySelectorAll("#services [data-i]")].map(r => { const [n, m, pr] = r.querySelectorAll("input"); return { name: n.value.trim(), minutes: +m.value || "", price: pr.value.trim() }; }).filter(x => x.name);
       A.focus = [...app.querySelectorAll("#focus [data-i]")].map(r => ({ label: r.querySelector("input").value.trim(), icon: r.querySelector("select").value })).filter(f => f.label);
+      MEM.on = $("#memOn").checked; MEM.perks = [...app.querySelectorAll("#perks input")].map(x => x.value.trim()).filter(Boolean);
+      CH.on = $("#chatOn").checked; if ($("#guardOn").checked) S.guardrail = true; else delete S.guardrail;
+      RV.splice(0, RV.length, ...[...app.querySelectorAll("#reviewers [data-i]")].map(r => { const [n, c] = r.querySelectorAll("input"); return { name: n.value.trim(), credential: c.value.trim() }; }).filter(x => x.name));
     };
     async function save() {
       collect();
@@ -1081,6 +1245,8 @@
       if (S.booking && !/^https:\/\/[^\s]+$/.test(S.booking)) return note("err", "The booking link must start with https://");
       if (C.email && !/^[^@\s]+@[^@\s]+\.\w+$/.test(C.email)) return note("err", "That email address doesn't look right.");
       if (CO.payLink && !/^https:\/\/[^\s]+$/.test(CO.payLink)) return note("err", "The payment link must start with https://");
+      if (MEM.payLink && !/^https:\/\/[^\s]+$/.test(MEM.payLink)) return note("err", "The membership payment link must start with https://");
+      if (WA.channel && !/^https:\/\/(www\.)?whatsapp\.com\/channel\/\S+$/.test(WA.channel)) return note("err", "The WhatsApp channel link should look like https://whatsapp.com/channel/…");
       if (LM.file && !LM.title) return note("err", "Give the free download a title.");
       if (!LM.title && !LM.blurb && !LM.file) delete S.leadMagnet;
       if (!CO.on && !CO.intro && !CO.payLink && !CO.services.length) delete S.consult;
@@ -1088,7 +1254,9 @@
       $("#save").disabled = true; $("#status").textContent = "Saving…";
       try {
         await loadSite();
-        const file = site.settings; file.data = S;
+        const file = site.settings; file.data = structuredClone(S);   // empty new sections are left out (on a copy, so the form keeps working after an error)
+        const D = file.data; if (!MEM.on && !MEM.title && !MEM.price && !MEM.payLink && !MEM.perks.length) delete D.membership;
+        if (!WA.channel) delete D.whatsapp; if (!CH.on) delete D.chat; if (!RV.length) delete D.reviewers;
         await writeData("settings.js", "SETTINGS", file, "Update site settings");
         await loadSite(); settingsForm(); note("ok", "Saved. The website updates in a few minutes.");
       } catch (e) { $("#save").disabled = false; $("#status").textContent = ""; note("err", e.message); }
@@ -1121,7 +1289,10 @@
     }
     return null;
   }
-  const sbFetch = (path, opts = {}) => { const c = sbConf(); return c ? asOwner(c.base + "/rest/v1/" + path, { ...opts, headers: { apikey: c.anon, ...(opts.body ? { "Content-Type": "application/json" } : {}) } }) : null; };
+  const sbFetch = (path, opts = {}) => { const c = sbConf(); return c ? asOwner(c.base + "/rest/v1/" + path, { ...opts, headers: { apikey: c.anon, ...(opts.body ? { "Content-Type": "application/json" } : {}), ...opts.headers } }) : null; };
+  // Tables from a newer database update answer 404 or 400 until she runs it: sbGet gives null then, and pages show NEED_DB.
+  const sbGet = async q => { const x = await sbFetch(q); return x?.ok ? x.json() : null; };
+  const NEED_DB = "Run the database update (Setup › Database) to switch this on.", needDb = `<p class="msg info" style="margin:.4rem 0 0">${NEED_DB}</p>`;
   const signInCard = (title, then) => {
     app.innerHTML = `<div class="card login"><h2>${title}</h2><div id="msg" class="msg" hidden></div>
       <p class="muted">Sign in once with the console's audience account (SETUP.md, "Newsletter"). You'll stay signed in on this device.</p>
@@ -1144,6 +1315,8 @@
     const opt = async q => { const x = await sbFetch(q); return x?.ok ? x.json() : null; };
     const [comments, bookings, visits, times, subSrc] = await Promise.all([opt("comments?select=*&order=created_at.desc"), opt("bookings?select=*&order=created_at.desc"),
       opt("visits?select=post,source,n"), opt("visit_times?select=dow,hour,n"), opt("subscribers?select=source")]);
+    const interests = await opt("subscribers?select=interests"), byInt = {};
+    (interests || []).forEach(s => (s.interests?.length ? s.interests : ["Everything (no choice)"]).forEach(k => byInt[k] = (byInt[k] || 0) + 1));
     if (!r) return signInCard("Audience", subscribers);
     const list = r.ok ? await r.json() : [], qs = rq?.ok ? await rq.json() : [], stats = rs?.ok ? await rs.json() : [];
     const week = list.filter(s => Date.now() - new Date(s.created_at) < 7 * 864e5).length;
@@ -1205,6 +1378,7 @@
       <div class="card"><div class="sec-h"><span class="sec-i">📊</span><div><h2>Where readers come from</h2><p class="muted">Counted per page view, without personal data. Times are India time.</p></div></div>
         <div class="aud"><div><h3>Views by source</h3>${!visits ? need : visits.length ? bars(sum(visits, v => v.source || "direct")) : `<p class="muted">No visits counted yet.</p>`}</div>
           <div><h3>Subscribers by where they signed up</h3>${!subSrc ? need : subSrc.length ? bars(sum(subSrc, s => SRC[s.source || ""] || titles[s.source] || s.source)) : `<p class="muted">No subscribers yet.</p>`}</div></div>
+        <h3 style="margin-top:1.2rem">Subscribers by interest</h3>${!interests ? need : interests.length ? bars(Object.entries(byInt).sort((a, b) => b[1] - a[1])) : `<p class="muted">No subscribers yet.</p>`}
         <h3 style="margin-top:1.2rem">Best times</h3>${!times ? need : hmax ? `<p>Most readers visit on <b>${DAYS[best[0]]}</b> around <b>${hour(best[1])}</b>.</p>${heat}` : `<p class="muted">No visits counted yet.</p>`}
       </div>`;
     const sq = $("#sq"); if (sq) sq.oninput = () => app.querySelectorAll(".srow").forEach(r => r.hidden = !r.dataset.e.includes(sq.value.trim().toLowerCase()));
@@ -1307,6 +1481,7 @@
           ${check(server.ai, "AI writer", "connections")}${check(server.mail, "Mailbox", "connections")}${check(S.booking, "Booking link (optional)", "settings")}
         </ul></div>
       </div>
+      <div id="refresh"></div>
       <div class="card"><h2>Recent updates</h2><div id="runs" class="muted">Loading…</div>
         <p class="muted">Website rebuilds, social media sharing and emails. ✗ means something failed; open "details" to see why.</p></div>`;
     app.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); show(a.dataset.go); });
@@ -1314,14 +1489,228 @@
     app.querySelector('[data-act="ai"]').onclick = () => { show("posts"); editor(null); $("#brief").focus(); };
     runsHtml(5).then(h => { const el = $("#runs"); if (el) el.innerHTML = h; });
     const fill = (id, v) => { const el = $("#" + id); if (el) el.textContent = v; };
-    if (!sbConf() || !cfg.sbRefresh && !sbToken) { fill("dSubs", "–"); fill("dQs", "–"); fill("dViews", "–"); const q = $("#dQlist"); if (q) q.innerHTML = sbConf() ? `<a href="#" id="dSign">Sign in to see questions and numbers</a>` : "Not connected yet (SETUP.md, Newsletter)."; const d = $("#dSign"); if (d) d.onclick = e => { e.preventDefault(); show("subscribers"); }; return; }
-    const [rs, rq, rv] = await Promise.all([sbFetch("subscribers?select=id"), sbFetch("questions?select=id,name,question,answered,created_at&order=created_at.desc&limit=20"), sbFetch("post_stats?select=n&kind=eq.view")]);
+    if (!sbConf() || !cfg.sbRefresh && !sbToken) { fill("dSubs", "–"); fill("dQs", "–"); fill("dViews", "–"); const q = $("#dQlist"); if (q) q.innerHTML = sbConf() ? `<a href="#" id="dSign">Sign in to see questions and numbers</a>` : "Not connected yet (SETUP.md, Newsletter)."; const d = $("#dSign"); if (d) d.onclick = e => { e.preventDefault(); show("subscribers"); }; return refreshCard({}); }
+    const [rs, rq, rv] = await Promise.all([sbFetch("subscribers?select=id"), sbFetch("questions?select=id,name,question,answered,created_at&order=created_at.desc&limit=20"), sbFetch("post_stats?select=post,kind,n&kind=eq.view")]);
     const subs = rs?.ok ? await rs.json() : [], qs = rq?.ok ? await rq.json() : [], vs = rv?.ok ? await rv.json() : [];
     const open = qs.filter(q => !q.answered);
     fill("dSubs", subs.length); fill("dQs", open.length); fill("dViews", vs.reduce((a, x) => a + x.n, 0));
+    const views = {}; vs.forEach(x => { if (x.post && (!x.kind || x.kind === "view")) views[x.post] = (views[x.post] || 0) + x.n; }); refreshCard(views);
     const ql = $("#dQlist");
     if (ql) ql.innerHTML = open.length ? open.slice(0, 3).map(q => `<p style="margin:.2rem 0 .8rem"><b>${esc(q.name || "Someone")}:</b> ${esc(q.question.slice(0, 140))}${q.question.length > 140 ? "…" : ""}</p>`).join("") + `<a href="#" id="dAll">Answer questions →</a>` : "No questions waiting.";
     const all = $("#dAll"); if (all) all.onclick = e => { e.preventDefault(); show("subscribers"); };
+  }
+
+  // ----- Multiply: one story into posts for other places -----
+  const storyUrl = id => "https://www.ganaverse.com/arogyaveda/stories/" + id + ".html";
+  const MULTI_SCHEMA = { type: "object", required: ["carousel", "reel", "whatsapp", "pin", "thread", "short"], properties: {
+    carousel: { type: "object", description: "Instagram carousel", properties: { slides: { type: "array", items: { type: "string" }, description: "5 to 7 slide texts, one short idea each (under 25 words); the first is the hook" },
+      caption: { type: "string" }, hashtags: { type: "array", items: { type: "string" }, description: "8 to 15 hashtags" } } },
+    reel: { type: "object", description: "a 30-45 second Instagram Reel script", properties: { hook: { type: "string", description: "the first 3 seconds" },
+      beats: { type: "array", items: { type: "string" }, description: "what she says, in order" }, onScreen: { type: "array", items: { type: "string" }, description: "short on-screen text lines" }, cta: { type: "string", description: "call to action" } } },
+    whatsapp: { type: "string", description: "a short, friendly WhatsApp message (under 400 characters) ending with the story link" },
+    pin: { type: "object", description: "a Pinterest pin", properties: { title: { type: "string", description: "at most 100 characters" }, description: { type: "string", description: "at most 500 characters" } } },
+    thread: { type: "array", items: { type: "string" }, description: "an X thread of 4 to 7 posts, each at most 280 characters; the last one has the story link" },
+    short: { type: "object", description: "YouTube Shorts", properties: { title: { type: "string", description: "under 100 characters" }, description: { type: "string" } } } } };
+  async function multiply(post) {
+    const S = site.settings.data, url = storyUrl(post.id), ch = S.whatsapp?.channel;
+    const TABS = [["ig", "📸 Instagram"], ["reel", "🎬 Reel"], ["wa", "💬 WhatsApp"], ["pin", "📌 Pinterest"], ["x", "𝕏 Thread"], ["yt", "▶ Shorts"]];
+    const m = document.createElement("div"); m.className = "modal";
+    m.innerHTML = `<div class="modal-in" role="dialog" aria-label="Multiply"><div class="modal-h"><div class="chips">${TABS.map(([k, l], i) => `<button class="chip${i ? "" : " on"}" data-mt="${k}">${l}</button>`).join("")}</div><button class="btn small light" data-mx>✕ Close</button></div>
+      <div class="mbody"><h2>${esc(post.title)}</h2><p class="muted">✦ Writing posts for six places… about a minute.</p></div></div>`;
+    document.body.append(m); document.body.style.overflow = "hidden";
+    const close = () => { m.remove(); document.body.style.overflow = ""; removeEventListener("keydown", key); }, key = e => e.key === "Escape" && close();
+    addEventListener("keydown", key); m.querySelector("[data-mx]").onclick = close; m.onclick = e => e.target === m && close();
+    const body = m.querySelector(".mbody");
+    let o;
+    try {
+      o = await ai(voice(S.name) + " Now turn her finished blog post into posts for other places, in her voice. Keep to the facts in the post; add none. Plain text, no markdown; hashtags only in the hashtags list.",
+        "Story link: " + url + "\n\nTitle: " + post.title + "\nSection: " + post.category + "\nSummary: " + post.summary + "\n\nStory:\n" + String(post.body).slice(0, 9000), MULTI_SCHEMA);
+    } catch (e) { body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+    const arr = x => (Array.isArray(x) ? x : x ? [x] : []).map(String).filter(s => s.trim());
+    const clip = (s, n) => (s = String(s || "").trim()).length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…";
+    const C = o.carousel || {}, Rl = o.reel || {}, pin = o.pin || {}, sh = o.short || {}, thread = arr(o.thread).slice(0, 7);
+    let wa = String(o.whatsapp || "").trim(); if (!wa.includes(url)) wa = (wa + "\n\n" + url).trim();
+    const tags = arr(C.hashtags).map(t => "#" + t.replace(/^#+/, "").replace(/\s+/g, "")).join(" ");
+    const T = [], box = (text, max) => { T.push(text); return `<div class="mout">${max ? `<small class="${text.length > max ? "no" : ""}">${text.length}/${max}</small>` : ""}${esc(text)}</div><div class="actions" style="margin:.2rem 0 .7rem"><button class="btn small light" type="button" data-copy="${T.length - 1}">Copy</button></div>`; };
+    const waBox = box(wa), waI = T.length - 1;
+    const panes = {
+      ig: "<h4>Slides</h4>" + arr(C.slides).map(s => box(s)).join("") + "<h4>Caption</h4>" + box((String(C.caption || "").trim() + (tags ? "\n\n" + tags : "")).trim(), 2200),
+      reel: "<h4>Hook: the first 3 seconds</h4>" + box(String(Rl.hook || "")) + "<h4>What to say</h4>" + box(arr(Rl.beats).map((b, i) => (i + 1) + ". " + b).join("\n")) +
+        "<h4>On-screen text</h4>" + box(arr(Rl.onScreen).join("\n")) + "<h4>Call to action</h4>" + box(String(Rl.cta || "")),
+      wa: waBox + `<div class="actions"><a class="btn small" href="https://wa.me/?text=${encodeURIComponent(wa)}" target="_blank" rel="noopener">Open WhatsApp</a>${ch ? `<button class="btn small light" type="button" data-chan="${waI}">Copy for my channel</button>` : `<span class="muted">Add your channel link in Site settings › WhatsApp to get “Copy for my channel”.</span>`}</div>`,
+      pin: "<h4>Title</h4>" + box(clip(pin.title, 100), 100) + "<h4>Description</h4>" + box(clip(pin.description, 500), 500) + `<p class="muted">Use the story's photo, and link the pin to ${esc(url)}</p>`,
+      x: thread.map(t => box(t, 280)).join("") + `<div class="actions"><a class="btn small" href="https://x.com/intent/post?text=${encodeURIComponent(thread[0] || "")}" target="_blank" rel="noopener">Post to X</a><span class="muted">Posts the first one; add the rest as replies.</span></div>`,
+      yt: "<h4>Title</h4>" + box(clip(sh.title, 100), 100) + "<h4>Description</h4>" + box(String(sh.description || "")) };
+    body.innerHTML = `<h2>${esc(post.title)}</h2>` + Object.entries(panes).map(([k, h], i) => `<div data-mp="${k}" ${i ? "hidden" : ""}>${h}</div>`).join("");
+    m.querySelectorAll("[data-mt]").forEach(b => b.onclick = () => { m.querySelectorAll("[data-mt]").forEach(x => x.classList.toggle("on", x === b)); m.querySelectorAll("[data-mp]").forEach(p => p.hidden = p.dataset.mp !== b.dataset.mt); body.scrollTop = 0; });
+    const copy = async (b, i) => { try { await navigator.clipboard.writeText(T[i]); b.textContent = "Copied ✓"; } catch { const r = document.createRange(); r.selectNodeContents(b.closest(".actions").previousElementSibling); getSelection().removeAllRanges(); getSelection().addRange(r); b.textContent = "Press Ctrl+C"; } };
+    m.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copy(b, +b.dataset.copy));
+    const chan = m.querySelector("[data-chan]"); if (chan) chan.onclick = async () => { try { await navigator.clipboard.writeText(T[waI]); } catch {} chan.textContent = "Copied ✓ · paste it in your channel"; open(ch, "_blank", "noopener"); };
+  }
+
+  // ----- Needs a refresh (dashboard): old or little-read live stories, with AI suggestions -----
+  const live = p => !p.draft && (!p.publishAt || new Date(p.publishAt) <= new Date());
+  const REFRESH_SCHEMA = { type: "object", required: ["outdated", "search", "titles", "opening"], properties: {
+    outdated: { type: "array", items: { type: "string" }, description: "What in the post may be outdated or worth updating, each a short note. Empty if nothing." },
+    search: { type: "array", items: { type: "string" }, description: "3 to 5 search phrases for looking up newer evidence (Google Scholar, PubMed). Phrases only: never name or invent studies, authors, journals, years or numbers." },
+    titles: { type: "array", items: { type: "string" }, description: "Exactly 2 better titles, 30-65 characters." },
+    opening: { type: "string", description: "A new, stronger opening paragraph in her voice, using only facts already in the post." } } };
+  function refreshCard(views) {
+    const el = $("#refresh"); if (!el) return;
+    const P = site.posts.data, has = Object.keys(views).length, v = p => views[p.id] || 0, age = p => p.updatedOn || p.date || "";
+    const L = P.map((p, i) => [p, i]).filter(([p]) => live(p) && p.body), yearAgo = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+    const low = L.map(([p]) => v(p)).sort((a, b) => a - b)[Math.floor((L.length - 1) / 4)] ?? 0;   // bottom quarter by views
+    const rows = L.filter(([p]) => age(p) < yearAgo || has && v(p) <= low).sort(([a], [b]) => v(a) - v(b) || age(a).localeCompare(age(b))).slice(0, 8);
+    if (!rows.length) return el.innerHTML = "";
+    const ul = a => a.length ? "<ul>" + a.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "";
+    el.innerHTML = `<div class="card"><div class="sec-h"><span class="sec-i">🔄</span><div><h2>Needs a refresh</h2><p class="muted">Live stories over a year old${has ? ", or among the least read" : ""}. The AI only suggests; nothing changes until you use it.</p></div></div>
+      ${rows.map(([p, i]) => `<div class="chk"><div><b>${esc(p.title)}</b><br><span class="muted">${p.updatedOn ? "updated " + esc(p.updatedOn) : "posted " + esc(p.date)}${has ? " · " + v(p) + " views" : ""}</span><div class="rOut"></div></div><button class="btn small gold" type="button" data-rs="${i}" ${server.ai ? "" : "disabled"}>✦ Suggest updates</button></div>`).join("")}</div>`;
+    el.querySelectorAll("[data-rs]").forEach(b => b.onclick = async () => {
+      const i = +b.dataset.rs, p = P[i], out = b.parentElement.querySelector(".rOut"); b.disabled = true; b.textContent = "✦ Reading…";
+      try {
+        const o = await ai(voice(site.settings.data.name) + " Now help her refresh an older post. Never invent studies, citations, numbers or quotes.",
+          "Posted: " + p.date + ". Today: " + today() + ".\n\nTitle: " + p.title + "\nSummary: " + p.summary + "\n\nStory:\n" + String(p.body).slice(0, 9000), REFRESH_SCHEMA);
+        o.titles = o.titles.filter(Boolean).slice(0, 2); o.opening = String(o.opening || "");
+        out.innerHTML = (o.outdated.length ? "<b>May be outdated</b>" + ul(o.outdated) : "") + (o.search.length ? "<b>Look up</b>" + ul(o.search) : "") +
+          `<button class="btn small" type="button">Open in editor</button>`;
+        out.querySelector("button").onclick = () => { tab = "posts"; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "posts")); editor(i, "", null, { refresh: o }); scrollTo(0, 0); };
+        b.hidden = true;
+      } catch (e) { note("err", e.message); }
+      b.disabled = false; b.textContent = "✦ Suggest updates";
+    });
+  }
+
+  // ----- Clients and members (her Supabase tables; see tools/database.sql) -----
+  async function unread() {
+    const el = document.getElementById("unread"); if (!el || !sbConf() || !sbToken && !cfg.sbRefresh) return;
+    const u = await sbGet("messages?select=id&from_admin=eq.false&seen=eq.false").catch(() => null);
+    el.textContent = u?.length || ""; el.hidden = !u?.length;
+  }
+  const memberKinds = m => [m.is_client && "client", m.is_member && (m.member_until && m.member_until < today() ? "expired" : "member")].filter(Boolean);
+  let pFilter = "";
+  async function people() {
+    if (!sbConf()) { app.innerHTML = `<div class="card"><h2>Clients &amp; members</h2><p>Not connected yet. Follow "Newsletter" in SETUP.md, then put the two connection values in <b>Site settings &gt; Newsletter</b>.</p></div>`; return; }
+    if (!sbToken && !cfg.sbRefresh) return signInCard("Clients &amp; members", people);
+    app.innerHTML = `<div class="card"><p class="muted">Loading…</p></div>`;
+    const [M, U] = await Promise.all([sbGet("members?select=*&order=created_at.desc"), sbGet("messages?select=email&from_admin=eq.false&seen=eq.false")]);
+    if (tab !== "people") return;
+    if (!sbToken) return signInCard("Clients &amp; members", people);
+    const un = {}; (U || []).forEach(x => un[x.email] = (un[x.email] || 0) + 1);
+    app.innerHTML = `<div id="msg" class="msg" hidden></div>
+      <div class="phead"><div><h1>Clients &amp; members</h1><p class="muted">People you work with. They sign in on the site with an emailed link to see their plans, journal and messages.</p></div>
+        <button class="btn gold" id="addP" ${M ? "" : "disabled"}>+ Add a person</button></div>
+      <div id="pform"></div>
+      <div class="card">${!M ? needDb : `<div class="pbar"><input id="mq" type="search" placeholder="Search name or email" aria-label="Search people">
+        <div class="chips">${[["", "All"], ["client", "Clients"], ["member", "Members"], ["expired", "Expired"]].map(([k, l]) => `<button class="chip${k === pFilter ? " on" : ""}" data-pf="${k}">${l} (${k ? M.filter(m => memberKinds(m).includes(k)).length : M.length})</button>`).join("")}</div></div>
+        <table><thead><tr><th>Person</th><th>Type</th><th class="hide-sm">Member until</th><th></th></tr></thead><tbody id="mrows"></tbody></table>`}</div>`;
+    if (!M) return;
+    const draw = () => {
+      const q = $("#mq").value.trim().toLowerCase(), rows = M.filter(m => (!pFilter || memberKinds(m).includes(pFilter)) && (!q || (m.email + " " + (m.name || "")).toLowerCase().includes(q)));
+      $("#mrows").innerHTML = rows.length ? rows.map(m => `<tr><td><b>${esc(m.name || m.email)}</b>${m.name ? `<br><span class="muted">${esc(m.email)}</span>` : ""}</td>
+        <td>${memberKinds(m).map(k => `<span class="tag ${k === "expired" ? "warn" : ""}">${k}</span>`).join("") || "–"}</td><td class="hide-sm">${esc(m.member_until || "")}</td>
+        <td style="text-align:right;white-space:nowrap">${un[m.email] ? `<span class="nbadge" title="Unread messages">${un[m.email]}</span> ` : ""}<button class="btn small" data-open="${esc(m.email)}">Open</button></td></tr>`).join("")
+        : `<tr><td colspan="4" class="muted">${M.length ? "No one matches." : "No one yet. Add the people you work with."}</td></tr>`;
+      app.querySelectorAll("[data-open]").forEach(b => b.onclick = () => person(b.dataset.open));
+    };
+    $("#mq").oninput = draw;
+    app.querySelectorAll("[data-pf]").forEach(b => b.onclick = () => { pFilter = b.dataset.pf; app.querySelectorAll("[data-pf]").forEach(x => x.classList.toggle("on", x === b)); draw(); });
+    $("#addP").onclick = () => personForm(null, M);
+    draw();
+  }
+  function personForm(m, list) {
+    const f = $("#pform");
+    f.innerHTML = `<div class="card"><h2>${m ? "Edit " + esc(m.name || m.email) : "Add a person"}</h2>
+      <div class="row"><div><label>Email</label><input id="pe" type="email" value="${esc(m?.email)}" ${m ? "readonly" : ""}></div><div><label>Name</label><input id="pn" value="${esc(m?.name)}" maxlength="80"></div></div>
+      <label class="check"><input type="checkbox" id="pc" ${m?.is_client ? "checked" : ""}>Consultation client</label>
+      <label class="check"><input type="checkbox" id="pm" ${m?.is_member ? "checked" : ""}>Member: members-only stories and courses</label>
+      <label>Member until <small>empty = no end date</small></label><input id="pu" type="date" value="${esc(m?.member_until)}">
+      <div class="actions"><button class="btn" id="psave" type="button">Save</button><button class="btn light" id="pcancel" type="button">Cancel</button></div></div>`;
+    f.scrollIntoView({ block: "nearest" });
+    $("#pcancel").onclick = () => f.innerHTML = "";
+    $("#psave").onclick = async () => {
+      const email = $("#pe").value.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return note("err", "That email address doesn't look right.");
+      if (!m && list?.some(x => x.email === email)) return note("err", "This person is already in the list.");
+      $("#psave").disabled = true;
+      const r = await sbFetch("members", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ email, name: $("#pn").value.trim() || null, is_client: $("#pc").checked, is_member: $("#pm").checked, member_until: $("#pu").value || null }) });
+      if (!r?.ok) { $("#psave").disabled = false; return note("err", r?.status === 404 ? NEED_DB : "Couldn't save (error " + r?.status + ")."); }
+      await (m ? person(email) : people()); note("ok", m ? "Saved." : "Added. They can now sign in on the site with this email.");
+    };
+  }
+  const PLAN_SCHEMA = { type: "object", required: ["title", "body"], properties: { title: { type: "string", description: "a short plan title" },
+    body: { type: "string", description: "the plan as plain text: meals or days as short lines, then a few tips; no markdown" } } };
+  async function person(email) {
+    app.innerHTML = `<div class="card"><p class="muted">Loading…</p></div>`; scrollTo(0, 0);
+    const e = encodeURIComponent(email);
+    const [M, N, PL, LG, MS, BK] = await Promise.all([sbGet("members?select=*&email=eq." + e), sbGet("client_notes?select=notes&email=eq." + e), sbGet("plans?select=*&order=created_at.desc&email=eq." + e),
+      sbGet("logs?select=*&order=day.desc,created_at.desc&limit=300&email=eq." + e), sbGet("messages?select=*&order=created_at&email=eq." + e), sbGet("bookings?select=*&order=created_at.desc&email=ilike." + e)]);
+    if (tab !== "people") return;
+    const m = M?.[0];
+    if (!m) { app.innerHTML = `<div class="card"><p>Couldn't open ${esc(email)}.</p><button class="btn light" id="pback">← Everyone</button></div>`; $("#pback").onclick = people; return; }
+    const when = d => new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+    const W = (LG || []).filter(l => l.kind === "weight" && isFinite(parseFloat(l.value))).map(l => [l.day, parseFloat(l.value)]).reverse();
+    const chart = () => {
+      if (W.length < 2) return W.length ? `<p class="muted">Weight: ${W[0][1]} on ${esc(W[0][0])}</p>` : "";
+      const ys = W.map(w => w[1]), lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1;
+      const pts = W.map(([, y], i) => (i / (W.length - 1) * 296 + 2).toFixed(1) + "," + (76 - (y - lo) / sp * 70).toFixed(1)).join(" ");
+      return `<svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Weight from ${W[0][1]} to ${W.at(-1)[1]}" style="width:100%;height:110px;display:block;background:#fff;border:1px solid var(--rule);border-radius:10px">
+        <polyline points="${pts}" fill="none" stroke="#2e5a45" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+        <p class="muted" style="margin:.3rem 0 0">Weight ${W[0][1]} (${esc(W[0][0])}) → <b>${W.at(-1)[1]}</b> (${esc(W.at(-1)[0])}) · lowest ${lo}, highest ${hi}</p>`;
+    };
+    app.innerHTML = `<div id="msg" class="msg" hidden></div>
+      <div class="phead"><div><button class="btn small light" id="pback">← Everyone</button><h1 style="margin-top:.6rem">${esc(m.name || m.email)}</h1>
+        <p class="muted">${esc(m.email)} · ${memberKinds(m).join(", ") || "added"}${m.member_until ? " · member until " + esc(m.member_until) : ""}</p></div><button class="btn light" id="pedit">Edit details</button></div>
+      <div id="pform"></div>
+      <div class="aud"><div>
+        <div class="card"><div class="sec-h"><span class="sec-i">💬</span><div><h2>Messages</h2><p class="muted">They see your replies when they sign in on the site.</p></div></div>
+          ${!MS ? needDb : (MS.length ? MS.map(x => `<div class="bub${x.from_admin ? " me" : ""}">${esc(x.body)}<small>${x.from_admin ? "You" : esc(m.name || "They")} · ${esc(when(x.created_at))}</small></div>`).join("") : `<p class="muted">No messages yet.</p>`) +
+            `<label>Reply</label><textarea id="rbody" style="min-height:5rem" maxlength="5000"></textarea><div class="actions" style="margin-top:.5rem"><button class="btn" id="rsend" type="button">Send</button></div>`}</div>
+        <div class="card"><div class="sec-h"><span class="sec-i">🥗</span><div><h2>Plans</h2><p class="muted">Diet plans they see in their account.</p></div></div>
+          ${!PL ? needDb : (PL.map(x => `<details class="recipe"><summary>${esc(x.title)} <small>${esc(when(x.created_at))}</small></summary><div class="mout">${esc(x.body)}</div><button class="btn small danger" type="button" data-pldel="${esc(x.id)}">Delete plan</button></details>`).join("") || `<p class="muted">No plans yet.</p>`) +
+            `<h3 style="margin-top:1.2rem">New plan</h3><label>Title</label><input id="plt" maxlength="200" placeholder="Week 1: a gentle gut reset">
+            <label>Plan</label><textarea id="plb" class="tall"></textarea>
+            <div class="actions"><button class="btn gold" id="pldraft" type="button" ${server.ai ? "" : "disabled"}>✦ Draft a plan</button><button class="btn" id="plsave" type="button">Save plan</button></div>
+            <p class="muted">The draft uses your private notes and their journal. Read and change it before saving: they see exactly what you save.</p>`}</div>
+      </div><div>
+        <div class="card"><div class="sec-h"><span class="sec-i">🔒</span><div><h2>Private notes</h2><p class="muted">Only you see these.</p></div></div>
+          ${!N ? needDb : `<textarea id="pnotes" class="tall" maxlength="20000">${esc(N[0]?.notes)}</textarea><div class="actions" style="margin-top:.5rem"><button class="btn" id="nsave" type="button">Save notes</button></div>`}</div>
+        <div class="card"><div class="sec-h"><span class="sec-i">📓</span><div><h2>Journal</h2><p class="muted">What they log on the site: weight, symptoms, mood, meals.</p></div></div>
+          ${!LG ? needDb : LG.length ? chart() + `<div style="max-height:360px;overflow-y:auto;margin-top:.6rem"><table><thead><tr><th>Day</th><th>Kind</th><th>Entry</th><th>Level</th></tr></thead><tbody>${LG.map(l => `<tr><td style="white-space:nowrap">${esc(l.day)}</td><td>${esc(l.kind)}</td><td>${esc(l.value)}</td><td>${esc(l.level ?? "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Nothing logged yet.</p>`}</div>
+        <div class="card"><div class="sec-h"><span class="sec-i">🩺</span><div><h2>Bookings</h2></div></div>
+          ${!BK ? needDb : BK.length ? BK.map(b => `<div class="srow"><div><b>${esc(b.service || "Consultation")}</b> <span class="tag">${esc(b.status || "new")}</span><br><span class="muted">${esc(when(b.created_at))}${b.preferred ? " · prefers " + esc(b.preferred) : ""}</span></div></div>`).join("") : `<p class="muted">No bookings with this email.</p>`}</div>
+      </div></div>`;
+    $("#pback").onclick = people; $("#pedit").onclick = () => personForm(m);
+    if ((MS || []).some(x => !x.from_admin && !x.seen)) Promise.resolve(sbFetch("messages?from_admin=eq.false&seen=eq.false&email=eq." + e, { method: "PATCH", body: JSON.stringify({ seen: true }) })).then(unread);
+    const send = async (b, path, row, okText, opts = {}) => {
+      b.disabled = true;
+      const r = await sbFetch(path, { method: "POST", headers: { Prefer: (opts.upsert ? "resolution=merge-duplicates," : "") + "return=minimal" }, body: JSON.stringify(row) });
+      if (!r?.ok) { b.disabled = false; return note("err", "Couldn't save (error " + r?.status + ")."); }
+      if (opts.stay) { b.disabled = false; return note("ok", okText); }
+      await person(m.email); note("ok", okText);
+    };
+    if ($("#rsend")) $("#rsend").onclick = ev => { const body = $("#rbody").value.trim(); if (!body) return note("err", "Write the reply first.");
+      send(ev.target, "messages", { email: m.email, from_admin: true, body }, "Sent. They see it in their account on the site."); };
+    if ($("#nsave")) $("#nsave").onclick = ev => send(ev.target, "client_notes", { email: m.email, notes: $("#pnotes").value, updated_at: new Date().toISOString() }, "Notes saved.", { upsert: true, stay: true });
+    if ($("#plsave")) $("#plsave").onclick = ev => { const title = $("#plt").value.trim(), body = $("#plb").value.trim();
+      if (!title || !body) return note("err", "A plan needs a title and the plan itself.");
+      send(ev.target, "plans", { email: m.email, title, body }, "Plan saved. They see it in their account."); };
+    app.querySelectorAll("[data-pldel]").forEach(b => b.onclick = async () => {
+      if (!confirm("Delete this plan? They won't see it any more. This can't be undone.")) return;
+      const r = await sbFetch("plans?id=eq." + encodeURIComponent(b.dataset.pldel), { method: "DELETE" });
+      r?.ok ? (await person(m.email), note("ok", "Plan deleted.")) : note("err", "Couldn't delete (error " + r?.status + ").");
+    });
+    if ($("#pldraft")) $("#pldraft").onclick = async () => {
+      const b = $("#pldraft"); b.disabled = true; b.textContent = "✦ Drafting…";
+      try {
+        const o = await ai(`You help ${site.settings.data.name}, a clinical nutrition student in India, draft diet plans for her consultation clients. Write in her voice: warm, calm and plain, with Indian home food. Base the plan only on her notes and the client's journal; never invent symptoms, test results or numbers. No diagnoses, cures or medical promises; where it matters, suggest checking with their doctor.`,
+          "Draft a diet plan for " + (m.name || "my client") + ".\n\nMy private notes:\n" + ($("#pnotes")?.value.trim() || "(none)") + "\n\nTheir recent journal:\n" +
+          ((LG || []).slice(0, 40).map(l => l.day + " " + l.kind + ": " + l.value + (l.level != null ? " (" + l.level + "/10)" : "")).join("\n") || "(nothing yet)") +
+          ($("#plb").value.trim() ? "\n\nWhat I have so far:\n" + $("#plb").value.trim() : ""), PLAN_SCHEMA);
+        $("#plt").value = o.title; $("#plb").value = o.body; note("ok", "Draft ready. Read it through and change anything before saving.");
+      } catch (err) { note("err", err.message); }
+      b.disabled = false; b.textContent = "✦ Draft a plan";
+    };
   }
 
   // ----- Connections -----

@@ -193,3 +193,139 @@ create policy "admin manages bookings" on public.bookings for all to authenticat
 revoke all on public.bookings from anon;
 grant insert (name, email, phone, service, preferred, message) on public.bookings to anon;
 grant select, update, delete on public.bookings to authenticated;
+
+-- =============================================================================================
+-- Round two (December 2026): client area, members, journal, reader interests.
+-- IMPORTANT ORDER: run this whole file BEFORE switching on "Allow new users to sign up" in Supabase.
+-- Until now every signed-in account was treated as her. From here on only accounts in public.admins are:
+-- clients and members can sign in and see only their own things.
+
+create table if not exists public.admins (user_id uuid primary key references auth.users (id) on delete cascade);
+-- The first account ever made in this project (her console sign-in) becomes the admin automatically.
+-- To add another admin: insert into public.admins select id from auth.users where email = 'their address';
+insert into public.admins select id from auth.users order by created_at limit 1 on conflict do nothing;
+alter table public.admins enable row level security;
+revoke all on public.admins from anon, authenticated;
+
+create or replace function public.is_admin() returns boolean
+  language sql security definer set search_path = public stable as $$
+  select exists (select 1 from admins where user_id = auth.uid())
+$$;
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to authenticated;
+create or replace function public.my_email() returns text language sql stable as $$ select lower(auth.jwt() ->> 'email') $$;
+
+-- Existing tables: "any signed-in account" becomes "an admin".
+drop policy if exists "admin can read" on public.subscribers;
+create policy "admin can read" on public.subscribers for select to authenticated using (public.is_admin());
+drop policy if exists "admin can remove" on public.subscribers;
+create policy "admin can remove" on public.subscribers for delete to authenticated using (public.is_admin());
+drop policy if exists "admin manages questions" on public.questions;
+create policy "admin manages questions" on public.questions for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "admin reads stats" on public.post_stats;
+create policy "admin reads stats" on public.post_stats for select to authenticated using (public.is_admin());
+drop policy if exists "admin manages comments" on public.comments;
+create policy "admin manages comments" on public.comments for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "admin reads votes" on public.poll_votes;
+create policy "admin reads votes" on public.poll_votes for select to authenticated using (public.is_admin());
+drop policy if exists "admin reads visits" on public.visits;
+create policy "admin reads visits" on public.visits for select to authenticated using (public.is_admin());
+drop policy if exists "admin reads times" on public.visit_times;
+create policy "admin reads times" on public.visit_times for select to authenticated using (public.is_admin());
+drop policy if exists "admin manages bookings" on public.bookings;
+create policy "admin manages bookings" on public.bookings for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "client sees own bookings" on public.bookings;
+create policy "client sees own bookings" on public.bookings for select to authenticated using (lower(email) = public.my_email());
+
+-- Reader interests (newsletter segments): empty means "everything".
+alter table public.subscribers add column if not exists interests text[] not null default '{}'
+  check (interests <@ array['Nutrition', 'Gut Health', 'Recipes', 'Mind']::text[]);
+grant insert (email, source, interests) on public.subscribers to anon;
+
+-- People she works with: consultation clients and paying members. She adds them; they sign in with an emailed link.
+create table if not exists public.members (
+  email text primary key check (email = lower(email) and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  name text check (length(name) <= 80),
+  is_client boolean not null default false,
+  is_member boolean not null default false,
+  member_until date,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.client_notes (  -- her private notes: never visible to the client
+  email text primary key references public.members (email) on delete cascade, notes text check (length(notes) <= 20000), updated_at timestamptz default now()
+);
+create table if not exists public.plans (          -- diet plans she writes for a client
+  id bigint generated always as identity primary key,
+  email text not null references public.members (email) on delete cascade,
+  title text not null check (length(title) <= 200), body text not null check (length(body) <= 50000),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.logs (           -- progress and the food & symptom journal
+  id bigint generated always as identity primary key,
+  email text not null default public.my_email(),
+  day date not null default (now() at time zone 'Asia/Kolkata')::date,
+  kind text not null check (kind in ('weight', 'symptom', 'mood', 'meal', 'note')),
+  value text not null check (length(value) between 1 and 500),
+  level int check (level between 0 and 10),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.messages (
+  id bigint generated always as identity primary key,
+  email text not null references public.members (email) on delete cascade,
+  from_admin boolean not null default false,
+  body text not null check (length(body) between 1 and 5000),
+  seen boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.member_content (  -- the full text of members-only stories (posts.js holds only the teaser)
+  post text primary key check (post ~ '^[a-z0-9][a-z0-9-]{0,79}$'),
+  body text not null, ta text, updated_at timestamptz default now()
+);
+create or replace function public.is_member() returns boolean
+  language sql security definer set search_path = public stable as $$
+  select exists (select 1 from members where email = public.my_email() and is_member and (member_until is null or member_until >= current_date))
+$$;
+revoke all on function public.is_member() from public;
+grant execute on function public.is_member() to authenticated;
+
+alter table public.members enable row level security;
+alter table public.client_notes enable row level security;
+alter table public.plans enable row level security;
+alter table public.logs enable row level security;
+alter table public.messages enable row level security;
+alter table public.member_content enable row level security;
+revoke all on public.members, public.client_notes, public.plans, public.logs, public.messages, public.member_content from anon;
+grant select, insert, update, delete on public.members, public.client_notes, public.plans, public.logs, public.messages, public.member_content to authenticated;
+
+drop policy if exists "admin" on public.members;        create policy "admin" on public.members for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "own row" on public.members;      create policy "own row" on public.members for select to authenticated using (email = public.my_email());
+drop policy if exists "admin" on public.client_notes;   create policy "admin" on public.client_notes for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "admin" on public.plans;          create policy "admin" on public.plans for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "own plans" on public.plans;      create policy "own plans" on public.plans for select to authenticated using (email = public.my_email());
+drop policy if exists "admin" on public.logs;           create policy "admin" on public.logs for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "own logs" on public.logs;        create policy "own logs" on public.logs for all to authenticated using (email = public.my_email())
+  with check (email = public.my_email() and exists (select 1 from members m where m.email = public.my_email()));  -- only people she added can store logs
+drop policy if exists "admin" on public.messages;       create policy "admin" on public.messages for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "own messages" on public.messages; create policy "own messages" on public.messages for select to authenticated using (email = public.my_email());
+drop policy if exists "write to her" on public.messages; create policy "write to her" on public.messages for insert to authenticated
+  with check (email = public.my_email() and not from_admin and exists (select 1 from members m where m.email = public.my_email()));
+drop policy if exists "admin" on public.member_content; create policy "admin" on public.member_content for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "members read" on public.member_content; create policy "members read" on public.member_content for select to authenticated using (public.is_member());
+
+-- Hindi and Telugu full texts of members-only stories.
+alter table public.member_content add column if not exists hi text, add column if not exists te text;
+
+-- "Delete my data": removes everything about the signed-in person, including their sign-in.
+create or replace function public.delete_my_data() returns void
+  language plpgsql security definer set search_path = public as $$
+declare e text := public.my_email();
+begin
+  if auth.uid() is null or public.is_admin() then return; end if;  -- never lets her delete her own admin account by accident
+  delete from logs where email = e;
+  delete from members where email = e;          -- plans, messages, notes go with it (on delete cascade)
+  delete from bookings where lower(email) = e;
+  delete from subscribers where lower(email) = e;
+  delete from auth.users where id = auth.uid();
+end $$;
+revoke all on function public.delete_my_data() from public;
+grant execute on function public.delete_my_data() to authenticated;

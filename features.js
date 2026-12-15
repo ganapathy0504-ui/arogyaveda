@@ -33,20 +33,28 @@ function seriesBox(p) {
 const tagChips = p => (p.tags || []).length ? `<div class="tags">${p.tags.map(t => `<a href="#/tag/${slugify(t)}">#${esc(t)}</a>`).join("")}</div>` : "";
 const careNote = p => p.category === "Mind" ? `<p class="care">If you're going through a hard time, you don't have to carry it alone. In India, Tele-MANAS is free and open 24×7: call <a href="tel:14416">14416</a>. In an emergency, call <a href="tel:112">112</a>.</p>` : "";
 
-// ---------- story extras: Tamil version, helped button, view count ----------
-function storyText(p) {
-  const en = `<div class="lang-en">${paras(p.body)}</div>`;
-  if (!p.ta || !p.ta.body) return en;
-  return en + `<div class="lang-ta" lang="ta">${p.ta.title ? `<h2>${esc(p.ta.title)}</h2>` : ""}${p.ta.summary ? `<p class="lead">${esc(p.ta.summary)}</p>` : ""}${paras(p.ta.body)}</div>`;
-}
-const langSwitch = p => p.ta && p.ta.body ? `<div class="lang-switch" role="group" aria-label="Language"><button type="button" data-lang="en">English</button><button type="button" data-lang="ta" lang="ta">தமிழ்</button></div>` : "";
+// ---------- story extras: Tamil / Hindi / Telugu versions, helped button, view count ----------
+const LANGS = { en: ["English", "en-IN"], ta: ["தமிழ்", "ta-IN"], hi: ["हिन्दी", "hi-IN"], te: ["తెలుగు", "te-IN"] };
+const langsOf = p => ["en", ...["ta", "hi", "te"].filter(l => p[l] && p[l].body)];
+const langInner = x => `${x.title ? `<h2>${esc(x.title)}</h2>` : ""}${x.summary ? `<p class="lead">${esc(x.summary)}</p>` : ""}${paras(x.body)}`;
+const storyText = p => `<div class="lang-block lang-en" data-l="en">${paras(p.body)}</div>` +
+  langsOf(p).slice(1).map(l => `<div class="lang-block" data-l="${l}" lang="${l}" hidden>${langInner(p[l])}</div>`).join("") + membersBox(p);
+const langSwitch = p => langsOf(p).length > 1 ? `<div class="lang-switch" role="group" aria-label="Language">${langsOf(p).map(l => `<button type="button" data-lang="${l}" lang="${l}" aria-pressed="false">${LANGS[l][0]}</button>`).join("")}</div>` : "";
+const savedLang = p => langsOf(p).includes(localStorage.getItem("av-lang")) ? localStorage.getItem("av-lang") : "en";
 const helpedBtn = p => dbConf() ? `<button type="button" class="helped" data-helped="${esc(p.id)}"><svg class="icon"><use href="#i-heart"/></svg><span>This helped me</span><b></b></button>` : "";
 function storyAfter(p, preview) {
   const art = page.querySelector(".post");
-  const setLang = l => { art.classList.toggle("ta", l === "ta"); art.querySelectorAll("[data-lang]").forEach(b => b.classList.toggle("on", b.dataset.lang === l)); localStorage.setItem("av-lang", l); };
-  if (art.querySelector(".lang-switch")) setLang(localStorage.getItem("av-lang") === "ta" ? "ta" : "en");
+  const setLang = l => {
+    art.querySelectorAll(".lang-block").forEach(d => d.hidden = d.dataset.l !== l);
+    art.querySelectorAll(".lead:not(.lang-block .lead)").forEach(x => x.hidden = l !== "en");
+    pressOn(art, "data-lang", l); localStorage.setItem("av-lang", l);
+    const sel = art.querySelector(".listen select"); if (sel && sel.value !== LANGS[l][1]) { sel.value = LANGS[l][1]; sel.dispatchEvent(new Event("change")); }
+  };
+  // stories/<id>.<lang>.html pages set <body data-lang>: open in that language, as if the reader chose it
+  const B = document.body.dataset;
+  if (art.querySelector(".lang-switch")) setLang(B.post === p.id && langsOf(p).includes(B.lang) ? B.lang : savedLang(p));
   art.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => setLang(b.dataset.lang));
-  listenInit(art, p); saveInit(art); pollInit(art, p, preview); commentsInit(p, preview);
+  listenInit(art, p); saveInit(art); pollInit(art, p, preview); commentsInit(p, preview); membersInit(art, p, preview);
   if (preview) return art.querySelectorAll("[data-helped]").forEach(b => b.disabled = true);  // preview: nothing is counted
   if (!dbConf()) return;
   track(p.id);
@@ -89,7 +97,7 @@ const track = id => dbConf() && db("/rest/v1/rpc/track", { p: id, src: trackSrc 
 const listenBtn = p => "speechSynthesis" in window ? `<div class="listen" role="group" aria-label="Listen to this story">
     <button type="button" class="listen-play"><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg><span>Listen</span></button>
     <button type="button" class="listen-stop" hidden>Stop</button>
-    ${p.ta && p.ta.body ? `<select aria-label="Reading language"><option value="en-IN">English</option><option value="ta-IN" lang="ta">தமிழ்</option></select>` : ""}
+    ${langsOf(p).length > 1 ? `<select aria-label="Reading language">${langsOf(p).map(l => `<option value="${LANGS[l][1]}" lang="${l}">${LANGS[l][0]}</option>`).join("")}</select>` : ""}
     <span class="listen-msg" role="status"></span></div>` : "";
 let listenRun = 0;
 function listenInit(art, p) {
@@ -98,15 +106,15 @@ function listenInit(art, p) {
   let state = "idle";
   const set = s => { state = s; play.querySelector("span").textContent = s === "playing" ? "Pause" : s === "paused" ? "Resume" : "Listen"; stop.hidden = s === "idle"; };
   const halt = () => { listenRun++; synth.cancel(); set("idle"); };
-  if (sel) sel.value = localStorage.getItem("av-lang") === "ta" ? "ta-IN" : "en-IN";
+  if (sel) sel.value = LANGS[savedLang(p)][1];
   play.onclick = () => {
     if (state === "playing") { synth.pause(); return set("paused"); }
     if (state === "paused") { synth.resume(); return set("playing"); }
-    const lang = sel ? sel.value : "en-IN", ta = lang === "ta-IN", run = ++listenRun;
-    const voices = synth.getVoices(), voice = voices.find(v => v.lang.replace("_", "-").toLowerCase().startsWith(ta ? "ta" : "en-in"));
-    msg.textContent = ta && voices.length && !voice ? "This device has no Tamil voice, so the reading may not sound right." : "";
-    // one sentence per utterance: some browsers stop reading long texts part-way
-    const parts = (ta ? [p.ta.title || p.title, p.ta.body] : [p.title, p.body]).join("\n").split(/(?<=[.!?।])\s+|\n+/).map(s => s.trim()).filter(Boolean);
+    const lang = sel ? sel.value : "en-IN", code = lang.slice(0, 2), run = ++listenRun;
+    const voices = synth.getVoices(), voice = voices.find(v => v.lang.replace("_", "-").toLowerCase().startsWith(code === "en" ? "en-in" : code));
+    msg.textContent = code !== "en" && voices.length && !voice ? `This device has no ${LANGS[code][0]} voice, so the reading may not sound right.` : "";
+    // one sentence per utterance: some browsers stop reading long texts part-way (members' full text replaces the teaser once loaded)
+    const parts = (code === "en" ? [p.title, p._full || p.body] : [p[code].title || p.title, (p._fullLang || {})[code] || p[code].body]).join("\n").split(/(?<=[.!?।])\s+|\n+/).map(s => s.trim()).filter(Boolean);
     synth.cancel();
     parts.forEach((s, i) => { const u = new SpeechSynthesisUtterance(s); u.lang = lang; if (voice) u.voice = voice;
       if (i === parts.length - 1) u.onend = () => run === listenRun && set("idle"); synth.speak(u); });
@@ -632,11 +640,16 @@ const aiTools = () => Object.fromEntries((typeof AI_TOOLS === "undefined" ? [] :
   html: () => `<iframe class="ai-tool" sandbox="allow-scripts" title="${esc(t.name)}" srcdoc="${esc(toolDoc(t.html))}"></iframe><p class="tool-note">Made with AI help and checked by me. General guidance, not medical advice.</p>`,
   init(el) { const f = el.querySelector("iframe"); addEventListener("message", e => { if (e.source === f.contentWindow && +e.data?.h) f.style.height = Math.min(4000, Math.max(160, e.data.h + 4)) + "px"; }); } }]));
 
+// Tools that are pages of their own, listed with the others.
+const LINK_TOOLS = {
+  "meal-plan": { name: "7-day meal planner", icon: "recipe", group: "Food & nutrition", href: "#/meal-plan", blurb: "A week of simple Indian meals for how you eat, with her recipes. Save it as a PDF." },
+  "journal-log": { name: "My food & symptom journal", icon: "gut", group: "Gut", href: "#/journal-log", blurb: "Note meals and symptoms; after two weeks it shows gentle patterns." } };
+const allTools = () => ({ ...TOOLS, ...LINK_TOOLS, ...aiTools() });
 function toolsPage(id) {
-  const all = { ...TOOLS, ...aiTools() }, t = all[id];
+  const all = allTools(), t = { ...TOOLS, ...aiTools() }[id];
   if (!t) return { title: "Tools · Arogyaveda", html: `<div class="wrap">${head("Free tools", "Tools", "Simple, private tools for everyday eating and wellbeing. Nothing you type leaves your device.")}
     ${["Food & nutrition", "Gut", "Mind & sleep", "More tools"].map(g => [g, Object.entries(all).filter(([, x]) => (x.group || "More tools") === g)]).filter(([, list]) => list.length).map(([g, list]) =>
-      `<h2 class="tool-group">${esc(g)}</h2><div class="tool-grid">${list.map(([k, x]) => `<a class="tool-card" href="#/tools/${k}"><span class="ti"><svg class="icon"><use href="#i-${x.icon}"/></svg></span><h3>${x.name}</h3><p>${x.blurb}</p></a>`).join("")}</div>`).join("")}</div>` };
+      `<h2 class="tool-group">${esc(g)}</h2><div class="tool-grid">${list.map(([k, x]) => `<a class="tool-card" href="${x.href || "#/tools/" + k}"><span class="ti"><svg class="icon"><use href="#i-${x.icon}"/></svg></span><h3>${x.name}</h3><p>${x.blurb}</p></a>`).join("")}</div>`).join("")}</div>` };
   return { title: t.name + " · Arogyaveda", html: `<div class="wrap tool"><a class="back" href="#/tools">← All tools</a>${head("Free tool", t.name, "")}<div id="tool">${t.html()}</div></div>`,
     after: () => t.init(page.querySelector("#tool")) };
 }
@@ -718,6 +731,516 @@ const EXTRA = {
         catch { el.textContent = "Sorry, that didn't work. Please try again later, or reply to the email asking to be removed."; }
       } };
   } };
+
+// ====================== round two: readers' accounts, members, chat, meal planner, journal, smart search ======================
+const API = "/api/arogyaveda";
+const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });  // YYYY-MM-DD
+const istDay = iso => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+const addDay = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const shortDate = d => new Date(String(d).length === 10 ? d + "T00:00" : d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const herName = () => (S.name || "Ghayathri").split(" ")[0];
+
+// ---------- reader sign-in (Supabase magic link) ----------
+const SESSION = "av-session";
+const session = () => { try { return JSON.parse(localStorage.getItem(SESSION)); } catch { return null; } };
+const jwtEmail = t => { try { return (JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).email || "").toLowerCase(); } catch { return ""; } };
+// The emailed link comes back as #/account#access_token=…&refresh_token=…&expires_in=… (or #error=…). This runs before the
+// hash router (features.js loads first, and its hashchange listener is added before the router's), stores the session and leaves #/account.
+function authFromHash() {
+  const m = location.hash.match(/(?:access_token|error)=.*/); if (!m) return;
+  const h = new URLSearchParams(m[0]), t = h.get("access_token");
+  if (t) localStorage.setItem(SESSION, JSON.stringify({ access: t, refresh: h.get("refresh_token"), exp: Date.now() + (+h.get("expires_in") || 3600) * 1000, email: jwtEmail(t) }));
+  else sessionStorage.setItem("av-auth-err", h.get("error_description") || "That sign-in link didn't work.");
+  history.replaceState(null, "", location.pathname + location.search + "#/account");
+}
+authFromHash();
+addEventListener("hashchange", authFromHash);
+let rowP = null, adminP = null;  // the reader's members row and admin flag, fetched once per sign-in
+function signOut() { localStorage.removeItem(SESSION); rowP = adminP = null; posts.forEach(p => { delete p._full; delete p._fullLang; }); }
+async function authToken() {
+  let s = session(); const d = dbConf(); if (!s || !d) return null;
+  if (Date.now() > s.exp - 60000) {
+    const r = await fetch(d.url + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { apikey: d.key, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh }) });
+    if (!r.ok) { if (r.status < 500) signOut(); return null; }
+    const j = await r.json();
+    s = { ...s, access: j.access_token, refresh: j.refresh_token || s.refresh, exp: Date.now() + (+j.expires_in || 3600) * 1000 };
+    localStorage.setItem(SESSION, JSON.stringify(s));
+  }
+  return s.access;
+}
+// Calls as the signed-in reader (their own rows only, by her database rules). Every other visitor call keeps the anon key (db, dbGet).
+async function me(path, method = "GET", body) {
+  const d = dbConf(), t = await authToken(); if (!d || !t) throw new Error("signed out");
+  const r = await fetch(d.url + path, { method, headers: { apikey: d.key, Authorization: "Bearer " + t, ...(body ? { "Content-Type": "application/json", Prefer: "return=representation" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { signOut(); throw new Error("signed out"); }
+  if (!r.ok) throw new Error("db " + r.status);
+  const x = await r.text(); return x ? JSON.parse(x) : null;
+}
+const myRow = () => rowP ||= me("/rest/v1/members?select=*").then(r => (r || [])[0] || null, e => { rowP = null; throw e; });
+const isAdmin = () => adminP ||= me("/rest/v1/rpc/is_admin", "POST", {}).then(x => x === true, () => false);
+const memberOK = r => !!(r && r.is_member && (!r.member_until || r.member_until >= todayIST()));
+const lessonOpens = (row, n) => addDay(istDay(row.created_at), Math.max(0, (+n || 1) - 1));  // drip: lesson N opens on day N of membership
+
+// ---------- members-only stories and courses ----------
+const M = () => S.membership || {};
+const membersBox = p => p.members ? `<aside class="members-box" aria-live="polite"><span class="kicker">Members only</span>
+    <h2>Keep reading${M().on && M().title ? ` with ${esc(M().title)}` : ""}</h2><p class="mb-msg">The rest of this story is for members.</p>
+    <p class="mb-act">${M().on ? `<a class="btn-pill" href="#/join">Join${M().price ? ` · ${esc(M().price)}` : ""}</a>` : ""}<a class="btn-pill light" href="#/account">Sign in</a></p></aside>` : "";
+const membersBadge = p => p.members ? `<span class="badge-members">Members</span>` : "";
+async function membersInit(art, p, preview) {
+  const box = art.querySelector(".members-box"); if (!box || preview || !session()) return;
+  const msg = t => { box.querySelector(".mb-msg").textContent = t; };
+  try {
+    const [row, admin] = await Promise.all([myRow(), isAdmin()]);
+    if (!admin && !memberOK(row)) return msg("You're signed in, but your account doesn't include membership yet. If you've just paid, it's switched on within a day.");
+    if (p.course && !admin && lessonOpens(row, p.lesson) > todayIST()) return msg(`This lesson opens on ${shortDate(lessonOpens(row, p.lesson))}: one new lesson a day.`);
+    const [c] = await me(`/rest/v1/member_content?post=eq.${encodeURIComponent(p.id)}&select=body,ta,hi,te`) || [];
+    if (!c || !art.isConnected) return msg("The full story isn't ready yet. Please check back soon.");
+    p._full = c.body; art.querySelector(".lang-en").innerHTML = paras(c.body);
+    p._fullLang = {};
+    ["ta", "hi", "te"].forEach(l => { const d = art.querySelector(`.lang-block[data-l="${l}"]`); if (c[l] && d) { p._fullLang[l] = c[l]; d.innerHTML = langInner({ ...p[l], body: c[l] }); } });
+    box.remove();
+  } catch { msg("Sorry, the full story couldn't load. Please try again later."); }
+}
+const courseList = name => posts.filter(x => x.course === name).sort((a, b) => (a.lesson || 99) - (b.lesson || 99));
+function courseBox(p) {
+  if (!p.course) return "";
+  const list = courseList(p.course);
+  return `<aside class="series-box"><span class="kicker">Course · Lesson ${+p.lesson || list.indexOf(p) + 1} of ${list.length}</span><h2><a href="#/course/${slugify(p.course)}">${esc(p.course)}</a></h2></aside>`;
+}
+const courses = () => [...new Set(posts.filter(p => p.course).map(p => p.course))];
+const reviewLine = p => [p.reviewedBy && p.reviewedBy.name ? `<p class="reviewed"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span><b>Expert reviewed</b> · Reviewed by ${esc(p.reviewedBy.name)}${p.reviewedBy.credential ? ", " + esc(p.reviewedBy.credential) : ""}${p.reviewedOn ? " · " + shortDate(p.reviewedOn) : ""}</span></p>` : "",
+  /^\d{4}-\d\d-\d\d/.test(p.updatedOn || "") ? `<p class="updated">Updated ${shortDate(p.updatedOn.slice(0, 10))}</p>` : ""].join("");
+
+// ---------- WhatsApp channel ----------
+const waChannel = () => { const u = (S.whatsapp || {}).channel || ""; return /^https:\/\//.test(u) ? u : ""; };
+const waJoin = () => waChannel() ? `<p class="wa-join"><a href="${esc(waChannel())}" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-whatsapp"/></svg>Join on WhatsApp</a> New stories, straight to your phone.</p>` : "";
+
+// ---------- newsletter interests (optional; none ticked = everything) ----------
+const interestBoxes = () => `<fieldset class="interests"><legend>Topics you'd like <small>(optional)</small></legend>${["Nutrition", "Gut Health", "Recipes", "Mind"].map(t =>
+  `<label><input type="checkbox" name="interests" value="${t}"> ${t}</label>`).join("")}</fieldset>`;
+function subBox() {
+  const N = S.newsletter || {}; if (!dbConf()) return "";
+  return `<form class="sub-box"><div><h3>${esc(N.heading || "Get new stories by email")}</h3><p>${esc(N.text || "")}</p></div>
+    <div class="news-row"><input type="email" name="email" required placeholder="Your email address" aria-label="Your email address" autocomplete="email"><button type="submit">Subscribe</button></div>
+    ${interestBoxes()}<p class="news-msg" role="status"></p></form>`;
+}
+
+// ---------- Ask Arogyaveda chat ----------
+function chatInit() {
+  document.body.insertAdjacentHTML("beforeend", `<button type="button" class="chat-fab" aria-expanded="false" aria-controls="chat"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>Ask</span></button>
+    <section class="chat" id="chat" role="dialog" aria-labelledby="chat-h" hidden>
+      <header><h2 id="chat-h">Ask Arogyaveda</h2><button type="button" class="chat-x" aria-label="Close">×</button></header>
+      <div class="chat-log" aria-live="polite"><p class="chat-hi">Hi! Ask me about food, the gut or the mind, and I'll answer from the stories on this site.</p>
+        <p class="chat-note">This isn't medical advice. For anything medical, please talk to a doctor.</p></div>
+      <form class="chat-form"><label for="chat-q" class="sr">Your question</label><textarea id="chat-q" rows="2" maxlength="500" required placeholder="e.g. What helps with bloating?"></textarea><button type="submit" class="btn-pill">Ask</button></form>
+    </section>`);
+  const fab = document.querySelector(".chat-fab"), box = document.getElementById("chat"), log = box.querySelector(".chat-log"), f = box.querySelector("form"), q = f.querySelector("textarea"), hist = [];
+  const open = on => { box.hidden = !on; fab.hidden = on; fab.setAttribute("aria-expanded", on); document.body.classList.toggle("chat-open", on); (on ? q : fab).focus(); };
+  fab.onclick = () => open(true);
+  box.querySelector(".chat-x").onclick = () => open(false);
+  box.addEventListener("keydown", e => { if (e.key === "Escape") open(false); });
+  q.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } });
+  box.addEventListener("click", e => { if (e.target.closest("a[href^='#/']") && matchMedia("(max-width: 600px)").matches) open(false); });  // full-screen on phones: show the story
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const question = q.value.trim(); if (!question) return;
+    const item = document.createElement("div"); item.className = "chat-qa";
+    item.innerHTML = `<p class="chat-q">${esc(question)}</p><p class="chat-a">Thinking…</p>`; log.append(item);
+    q.value = ""; f.querySelector("button").disabled = true; item.scrollIntoView({ block: "end" });
+    let html;
+    try {
+      const r = await fetch(API + "/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, history: hist.slice(-4) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || typeof j.answer !== "string") throw r.status === 429 ? (j.message || "Lots of questions right now! Please try again in a minute.")
+        : r.status === 503 ? (j.message || "Ask Arogyaveda is resting just now. Please try again a little later.") : "Sorry, I couldn't answer that just now. Please try again.";
+      const src = (j.sources || []).filter(s => s && posts.some(p => p.id === s.id));
+      const link = n => { const s = src.find(x => +x.n === +n); return s ? `<a href="#/post/${esc(s.id)}" title="${esc(s.title || "")}">[${n}]</a>` : ""; };
+      html = paras(j.answer).replace(/ ?\[(\d+)\]/g, (m, n) => link(n) && " " + link(n)) +
+        (src.length ? `<ol class="chat-src">${src.map(s => `<li value="${+s.n}"><a href="#/post/${esc(s.id)}">${esc(s.title || posts.find(p => p.id === s.id).title)}</a></li>`).join("")}</ol>` : "");
+      hist.push({ q: question, a: j.answer }); hist.splice(0, hist.length - 4);  // keep the last 4
+      while (log.querySelectorAll(".chat-qa").length > 4) log.querySelector(".chat-qa").remove();
+    } catch (err) { html = `<p class="chat-err">${esc(typeof err === "string" ? err : "Sorry, that didn't go through. Please check your connection.")}</p>`; }
+    item.querySelector(".chat-a").outerHTML = `<div class="chat-a">${html}</div>`;
+    f.querySelector("button").disabled = false; q.focus();
+  };
+}
+
+// ---------- smart search: synonyms, simple stemming, typo tolerance; stories and tools ----------
+const stem = w => {
+  if (w.length > 3 && /(sh|ch|x|ss)es$/.test(w)) w = w.slice(0, -2);
+  else if (w.length > 4 && w.endsWith("ies")) w = w.slice(0, -3) + "y";
+  else if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) w = w.slice(0, -1);
+  return w.length > 5 && w.endsWith("ing") ? w.slice(0, -3) : w.length > 4 && w.endsWith("ed") ? w.slice(0, -2) : w;
+};
+const SYNONYMS = ["constipation bowel fibre fiber digestion gut stool", "bloating gas gut digestion", "acidity heartburn reflux gerd acid", "sugar diabetes glucose sweet insulin",
+  "sleep insomnia rest bedtime", "anxiety stress worry calm anxious", "depression sad low mood", "protein dal paneer egg sprouts", "pcos pcod hormone periods menstrual",
+  "weight obesity fat overweight", "immunity cold infection immune", "thyroid hypothyroid hormone", "heart cholesterol cardiac", "bp hypertension salt sodium pressure",
+  "iron anaemia anemia haemoglobin", "calcium bone bones", "millet ragi jowar bajra", "probiotic curd yogurt buttermilk fermented", "breakfast morning idli dosa poha upma",
+  "snack craving cravings", "water hydration thirst", "skin acne glow", "hair hairfall", "energy tired fatigue tiredness", "pregnancy pregnant breastfeeding",
+  "child children kids", "emotion feelings mood", "trauma healing", "mindfulness meditation breathing breath", "recipe cook cooking dish", "vegetable vegetables greens",
+  "diet nutrition food eating", "brain mind mental"].map(g => g.split(" "));
+const SYN = SYNONYMS.map(g => g.map(w => [stem(w), w]));
+const tokens = t => String(t || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+const within1 = (a, b) => {  // edit distance at most 1
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+};
+const weigh = fields => { const m = new Map(); fields.forEach(([t, wt]) => tokens(t).forEach(x => { x = stem(x); m.set(x, Math.max(m.get(x) || 0, wt)); })); return m; };
+let sIndex = null;
+const searchIndex = () => sIndex ||= {
+  posts: posts.map(p => [p, weigh([[p.title, 5], [p.summary, 3], [p.category, 3], [(p.tags || []).join(" "), 3], [(p.ingredients || []).join(" "), 2], [p.course, 2], [p.body, 1]])]),
+  tools: Object.entries(allTools()).map(([k, t]) => [[k, t], weigh([[t.name, 4], [t.blurb, 2], [t.group, 1]])]) };
+function smartSearch(q) {
+  const typed = Object.fromEntries(tokens(q).map(x => [stem(x), x.length])), words = Object.keys(typed); if (!words.length) return null;
+  const syn = Object.fromEntries(words.map(w => [w, new Map(SYN.filter(g => g.some(([s]) => s === w)).flat().filter(([s]) => s !== w))]));
+  const related = new Set();
+  const rank = list => list.map(([x, m]) => {
+    let total = 0; const via = [];
+    for (const w of words) {
+      let best = 0, viaWord = "";
+      for (const [t, wt] of m) {
+        const s = t === w ? 3 : (w.length >= 3 && t.startsWith(w)) || (typed[w] >= 5 && within1(t, w)) ? 2 : syn[w].has(t) ? 1 : 0;
+        if (s * wt > best) { best = s * wt; viaWord = s === 1 ? syn[w].get(t) : ""; }
+      }
+      if (!best) return null;  // every word has to match somehow
+      total += best; if (viaWord) via.push(viaWord);
+    }
+    via.forEach(v => related.add(v));
+    return [x, total];
+  }).filter(Boolean).sort((a, b) => b[1] - a[1]).map(r => r[0]);  // stable: newest first on ties
+  const ix = searchIndex();
+  return { posts: rank(ix.posts), tools: rank(ix.tools), related: [...related] };
+}
+function searchHTML(q) {
+  const r = smartSearch(q);
+  if (!r) return { html: grid(posts), msg: "" };
+  const n = r.posts.length + r.tools.length;
+  return { msg: n ? `${r.posts.length} ${r.posts.length === 1 ? "story" : "stories"}${r.tools.length ? ` and ${r.tools.length} ${r.tools.length === 1 ? "tool" : "tools"}` : ""} found.` : `No stories match "${q}".`,
+    html: (r.related.length ? `<p class="search-note">Showing results for related words: ${r.related.map(esc).join(", ")}</p>` : "") +
+      (r.tools.length ? `<div class="tool-grid search-tools">${r.tools.map(([k, x]) => `<a class="tool-card" href="${x.href || "#/tools/" + k}"><span class="ti"><svg class="icon"><use href="#i-${x.icon}"/></svg></span><h3>${x.name}</h3><p>${x.blurb}</p></a>`).join("")}</div>` : "") +
+      (r.posts.length ? grid(r.posts) : `<p class="empty">No stories match "${esc(q)}". Try a simpler word, like "gut" or "sleep".</p>`) };
+}
+
+// ---------- food & symptom journal ----------
+// Pure: entries [{ day: "YYYY-MM-DD", kind: "meal" | "symptom", value, level }] → up to 3 plain sentences, or null before 14 days of entries.
+// For each food eaten on 3+ days and each symptom: its average level on the same day (and the next day) with vs without that food.
+function journalPatterns(entries) {
+  const days = new Set(entries.map(e => e.day)); if (days.size < 14) return null;
+  const foods = {}, sym = {}, mealDays = new Set();
+  for (const e of entries) {
+    if (e.kind === "meal") { mealDays.add(e.day); String(e.value).replace(/^[^:,]{1,20}:/, "").split(",").map(f => f.trim().toLowerCase().replace(/\s+/g, " ")).filter(Boolean).forEach(f => (foods[f] ||= new Set()).add(e.day)); }
+    else if (e.kind === "symptom" && e.level !== null && e.level !== "" && !isNaN(e.level)) { const s = (sym[String(e.value).trim().toLowerCase()] ||= {}); s[e.day] = Math.max(s[e.day] ?? 0, +e.level); }
+  }
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length, found = [];
+  for (const [food, on] of Object.entries(foods)) {
+    if (on.size < 3) continue;
+    for (const [name, s] of Object.entries(sym)) for (const [shift, word] of [[0, "with"], [1, "after"]]) {
+      const yes = [], no = [];
+      for (const [d, lv] of Object.entries(s)) { const src = addDay(d, -shift); if (mealDays.has(src)) (on.has(src) ? yes : no).push(lv); }
+      if (yes.length >= 2 && no.length >= 2 && Math.abs(avg(yes) - avg(no)) >= 1) found.push({ food, name, word, a: avg(yes), b: avg(no) });
+    }
+  }
+  const best = new Map();
+  found.sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b)).forEach(o => best.has(o.food + "|" + o.name) || best.set(o.food + "|" + o.name, o));
+  return [...best.values()].slice(0, 3).map(o => `${o.name[0].toUpperCase() + o.name.slice(1)} was ${o.a > o.b ? "higher" : "lower"} on days ${o.word} ${o.food} (${o.a.toFixed(1)} vs ${o.b.toFixed(1)}).`);
+}
+const JOURNAL = "av-journal";
+const jLoad = () => { try { return JSON.parse(localStorage.getItem(JOURNAL)) || []; } catch { return []; } };
+const jSave = list => localStorage.setItem(JOURNAL, JSON.stringify(list));
+const SYMPTOMS = ["Bloating", "Gas", "Acidity", "Constipation", "Loose stools", "Stomach pain", "Headache", "Tiredness", "Low mood", "Anxiety", "Skin flare"];
+async function journalInit(el) {
+  const today = todayIST();
+  el.innerHTML = `<div class="jr-forms">
+      <form class="ask jr-meal"><h3>Log a meal</h3>
+        <div class="form-grid"><label>Day<input type="date" name="day" value="${today}" max="${today}" required></label>
+        <label>Meal<select name="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></label></div>
+        <label>What you ate <small>separate foods with commas</small><input name="foods" required maxlength="300" placeholder="e.g. idli, sambar, coconut chutney"></label>
+        <div><button class="btn-pill" type="submit">Add meal</button></div></form>
+      <form class="ask jr-sym"><h3>Log a symptom</h3>
+        <div class="form-grid"><label>Day<input type="date" name="day" value="${today}" max="${today}" required></label>
+        <label>How strong? <small>0 none, 10 worst</small><input type="number" name="level" min="0" max="10" step="1" value="5" required inputmode="numeric"></label></div>
+        <label>Symptom<input name="symptom" required maxlength="60" list="jr-symptoms" placeholder="e.g. Bloating"></label><datalist id="jr-symptoms">${SYMPTOMS.map(s => `<option value="${s}">`).join("")}</datalist>
+        <div><button class="btn-pill" type="submit">Add symptom</button></div></form></div>
+    <p class="muted-line jr-sync" role="status"></p>
+    <section class="jr-pat result" aria-labelledby="jr-ph" aria-live="polite"></section>
+    <h2 class="tool-group">Your entries</h2><div class="jr-list"></div>`;
+  let list = jLoad(), synced = false;
+  const sync = el.querySelector(".jr-sync");
+  const draw = () => {
+    const pats = journalPatterns(list), n = new Set(list.map(e => e.day)).size;
+    el.querySelector(".jr-pat").innerHTML = `<h3 id="jr-ph">Patterns</h3>` + (pats === null ? `<p>Keep going: patterns appear after 14 days of entries. You have ${n} ${n === 1 ? "day" : "days"} so far.</p>`
+      : pats.length ? `<ul>${pats.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p>No clear patterns yet. Keep logging meals and symptoms on the same days.</p>`) +
+      `<p class="tool-note">These are patterns in your own notes, not a diagnosis: many things affect symptoms. If symptoms are strong, keep coming back or worry you, please see a doctor.</p>`;
+    const byDay = {}; [...list].sort((a, b) => b.day.localeCompare(a.day)).forEach(e => (byDay[e.day] ||= []).push(e));
+    el.querySelector(".jr-list").innerHTML = list.length ? Object.entries(byDay).slice(0, 30).map(([d, es]) => `<h3 class="jr-day">${shortDate(d)}</h3><ul class="log-list">${es.map(e =>
+      `<li><span>${e.kind === "symptom" ? `${esc(e.value)} <b>${+e.level}/10</b>` : esc(e.value)}${synced && !e.sid ? ` <small>(this device only)</small>` : ""}</span><button type="button" class="link-btn" data-del="${esc(e.id)}" aria-label="Delete ${esc(e.value)}">Delete</button></li>`).join("")}</ul>`).join("")
+      : `<p class="muted-line">Nothing logged yet.</p>`;
+  };
+  const add = async (f, e) => {
+    const msgEl = sync; e.id = "l" + Date.now() + Math.random().toString(36).slice(2, 6);
+    if (synced) try { const [r] = await me("/rest/v1/logs", "POST", { day: e.day, kind: e.kind, value: e.value, level: e.level }); e.sid = r.id; } catch { msgEl.textContent = "Saved on this device; it couldn't reach your account just now."; }
+    list.push(e); jSave(list); draw(); f.reset(); f.day.value = today; f.querySelector("input:not([type=date])").focus();
+  };
+  el.querySelector(".jr-meal").onsubmit = e => { e.preventDefault(); const f = e.target, foods = f.foods.value.split(",").map(x => x.trim()).filter(Boolean).join(", ");
+    if (foods && f.day.value <= today) add(f, { day: f.day.value, kind: "meal", value: `${f.meal.value}: ${foods}`.slice(0, 500), level: null }); };
+  el.querySelector(".jr-sym").onsubmit = e => { e.preventDefault(); const f = e.target, lv = Math.round(+f.level.value);
+    if (f.symptom.value.trim() && lv >= 0 && lv <= 10 && f.day.value <= today) add(f, { day: f.day.value, kind: "symptom", value: f.symptom.value.trim().slice(0, 60), level: lv }); };
+  el.querySelector(".jr-list").onclick = async ev => {
+    const b = ev.target.closest("[data-del]"); if (!b) return;
+    const e = list.find(x => x.id === b.dataset.del); if (!e) return;
+    if (e.sid) try { await me(`/rest/v1/logs?id=eq.${+e.sid}`, "DELETE"); } catch { return sync.textContent = "Sorry, that couldn't be deleted from your account just now."; }
+    list = list.filter(x => x !== e); jSave(list); draw();
+  };
+  draw();
+  sync.textContent = "Saved on this device only. Nothing is sent anywhere.";
+  if (!session()) return;
+  try {
+    if (!await myRow()) return sync.textContent = "Saved on this device only: your account isn't set up for syncing yet.";
+    const rows = await me("/rest/v1/logs?select=id,day,kind,value,level&kind=in.(meal,symptom)&order=day.desc&limit=2000");
+    synced = true;
+    list = [...rows.map(r => ({ id: "s" + r.id, sid: r.id, day: r.day, kind: r.kind, value: r.value, level: r.level })), ...list.filter(e => !e.sid)];
+    jSave(list); draw(); sync.textContent = "Saved to your account, so you can see it on any device.";
+  } catch { sync.textContent = "Saved on this device. Your account couldn't be reached just now."; }
+}
+
+// ---------- meal planner ----------
+const MP_DIETS = [["veg", "Vegetarian"], ["egg", "Eggetarian"], ["nonveg", "Non-vegetarian"], ["vegan", "Vegan"], ["jain", "Jain"]];
+const MP_GOALS = ["General healthy eating", "Lose weight gently", "Gain weight or muscle", "Better digestion", "Steady blood sugar", "More energy"];
+const MP_COND = [["PCOS", "PCOS"], ["diabetes", "Diabetes"], ["thyroid", "Thyroid"], ["IBS", "IBS"], ["none", "None of these"]];
+const MP_REGIONS = ["Tamil Nadu", "Kerala", "Karnataka", "Andhra Pradesh & Telangana", "North India", "West India", "East India", "Anywhere in India"];
+function mealPlanPage() {
+  return { title: "Meal planner · Arogyaveda", html: `<div class="wrap tool"><a class="back" href="#/tools">← All tools</a>${head("Free tool", "7-day meal planner", "A week of simple Indian meals shaped around how you eat, using my recipes where they fit.")}
+    <form class="ask mp-form" id="mpf">
+      <div class="form-grid"><label>How do you eat?<select name="diet">${MP_DIETS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></label>
+      <label>Your goal<select name="goal">${MP_GOALS.map(g => `<option>${g}</option>`).join("")}</select></label>
+      <label>Region<select name="region">${MP_REGIONS.map(g => `<option>${g}</option>`).join("")}</select></label></div>
+      <fieldset class="mp-cond"><legend>Any of these? <small>optional</small></legend>${MP_COND.map(([v, t]) => `<label><input type="checkbox" name="conditions" value="${v}"> ${t}</label>`).join("")}</fieldset>
+      <label>Anything else? <small>optional: foods you avoid, allergies, budget</small><textarea name="notes" maxlength="300" rows="3"></textarea></label>
+      <p class="tool-note">Ideas for healthy adults, made with AI help: not medical advice. If you're pregnant, have a health condition or take regular medicines, check with your doctor or dietitian before changing how you eat.</p>
+      <div><button class="btn-pill" type="submit">Make my plan</button></div><p class="news-msg" role="status"></p></form>
+    <div id="mp-out"></div></div>`, after: mealPlanInit };
+}
+function mealPlanInit() {
+  const f = page.querySelector("#mpf"), out = page.querySelector("#mp-out"), msg = f.querySelector(".news-msg"), btn = f.querySelector("button");
+  f.onsubmit = async e => {
+    e.preventDefault();
+    let conditions = [...f.querySelectorAll("[name=conditions]:checked")].map(c => c.value);
+    if (conditions.length > 1) conditions = conditions.filter(c => c !== "none"); if (!conditions.length) conditions = ["none"];
+    const body = { diet: f.diet.value, goal: f.goal.value, conditions, region: f.region.value, notes: f.notes.value.trim() };
+    btn.disabled = true; msg.textContent = "Making your plan… this can take a few seconds.";
+    try {
+      const r = await fetch(API + "/mealplan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !Array.isArray(j.days)) throw r.status === 429 ? (j.message || "Lots of plans are being made right now. Please try again in a few minutes.")
+        : r.status === 503 ? (j.message || "The planner is resting just now. Please try again later.") : "Sorry, the plan couldn't be made just now. Please try again.";
+      const dish = m => m.recipe && posts.some(p => p.id === m.recipe) ? `<a href="#/post/${esc(m.recipe)}">${esc(m.dish)}</a>` : esc(m.dish || "");
+      out.innerHTML = `<section class="mp-out" aria-labelledby="mp-h"><div class="section-head"><h2 id="mp-h" tabindex="-1">Your 7-day plan</h2>
+          <button type="button" class="btn-pill light mp-print"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Save as PDF</button></div>
+        <p class="muted-line">${esc(MP_DIETS.find(d => d[0] === body.diet)[1])} · ${esc(body.goal)} · ${esc(body.region)}${conditions[0] !== "none" ? " · " + conditions.map(esc).join(", ") : ""}</p>
+        <div class="mp-days">${j.days.map(d => `<article class="mp-day"><h3>${esc(d.day || "")}</h3><dl>${(d.meals || []).map(m => `<dt>${esc(m.meal || "")}</dt><dd>${dish(m)}${m.why ? `<small>${esc(m.why)}</small>` : ""}</dd>`).join("")}</dl></article>`).join("")}</div>
+        ${(j.tips || []).length ? `<h3>Tips for the week</h3><ul class="mp-tips">${j.tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+        ${j.note ? `<p class="tool-note">${esc(j.note)}</p>` : ""}</section>${subBox()}`;
+      const sb = out.querySelector(".sub-box"); if (sb && window.subscribeForm) subscribeForm(sb);
+      out.querySelector(".mp-print").onclick = () => { document.body.classList.add("print-plan"); addEventListener("afterprint", () => document.body.classList.remove("print-plan"), { once: true }); print(); };
+      msg.textContent = "Your plan is ready below."; out.querySelector("#mp-h").focus();
+    } catch (err) { msg.textContent = typeof err === "string" ? err : "Sorry, that didn't go through. Please check your connection."; }
+    btn.disabled = false;
+  };
+}
+
+// ---------- account page ----------
+function signInForm(el, note) {
+  el.innerHTML = `${note ? `<p class="care">${esc(note)}</p>` : ""}
+    <form class="ask" id="signin"><p>Sign in with your email: I'll send you a link, no password needed. Clients and members see their plans, progress and messages here; anyone can keep a private food & symptom journal.</p>
+      <label>Email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>
+      <div><button class="btn-pill" type="submit">Email me a sign-in link</button></div><p class="news-msg" role="status"></p></form>`;
+  const f = el.querySelector("#signin"), msg = f.querySelector(".news-msg"), btn = f.querySelector("button");
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const email = f.email.value.trim().toLowerCase(), d = dbConf(), back = location.origin + location.pathname + "#/account";
+    btn.disabled = true; msg.textContent = "Sending…";
+    try {
+      // redirect_to also goes in the query string: that's where Supabase's auth server reads it
+      const r = await fetch(d.url + "/auth/v1/otp?redirect_to=" + encodeURIComponent(back), { method: "POST", headers: { apikey: d.key, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, create_user: true, options: { email_redirect_to: back } }) });
+      msg.textContent = r.ok ? `Check your inbox at ${email} and tap the link to sign in. It works once.` : r.status === 429 ? "Please wait a minute before asking for another link." : "Sorry, sign-in isn't available just now. Please try again later.";
+    } catch { msg.textContent = "Sorry, that didn't send. Please check your connection."; }
+    btn.disabled = false;
+  };
+}
+const ACCT_TABS = { plans: "My plans", progress: "Progress", journal: "Journal", messages: "Messages", appointments: "Appointments", privacy: "Privacy" };
+async function accountInit() {
+  const el = page.querySelector("#acct");
+  if (!dbConf()) return el.innerHTML = `<p>Accounts aren't available yet.</p>`;
+  const err = sessionStorage.getItem("av-auth-err"); sessionStorage.removeItem("av-auth-err");
+  if (!session()) return signInForm(el, err && "That sign-in link didn't work or has expired. Please ask for a new one.");
+  let row;
+  try { row = await myRow(); }
+  catch (e) { return session() ? el.innerHTML = `<p>Sorry, your account couldn't load. Please try again later.</p>` : signInForm(el, "Your sign-in has expired. Please sign in again."); }
+  const email = row ? row.email : session().email, tabs = row ? Object.keys(ACCT_TABS) : ["journal", "privacy"];
+  el.innerHTML = `<p class="acct-who">Signed in as <b>${esc(email || "you")}</b>${row && row.name ? ` · ${esc(row.name)}` : ""}${memberOK(row) ? ` · <span class="badge-members">${esc(M().title || "Member")}</span>` : ""}</p>
+    ${row ? "" : `<p class="care">Your account isn't set up yet: ${esc(herName())} adds clients and members herself. Meanwhile you can keep your food & symptom journal on this device.</p>`}
+    <div class="reset-tabs acct-tabs" role="group" aria-label="Account sections">${tabs.map(t => `<button type="button" data-tab="${t}">${ACCT_TABS[t]}</button>`).join("")}</div>
+    <div class="acct-pane" tabindex="-1"></div>`;
+  const pane = el.querySelector(".acct-pane");
+  const show = async (t, focus) => {
+    pressOn(el, "data-tab", t); sessionStorage.setItem("av-acct-tab", t);
+    pane.innerHTML = `<p class="muted-line">Loading…</p>`;
+    try { await ACCT[t](pane, row, email); } catch { pane.innerHTML = `<p>Sorry, this couldn't load. Please try again later.</p>`; }
+    if (focus) pane.focus();
+  };
+  el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => show(b.dataset.tab, true));
+  const last = sessionStorage.getItem("av-acct-tab"); show(tabs.includes(last) ? last : tabs[0]);
+}
+const weightChart = rows => {
+  const w = rows.filter(r => r.kind === "weight" && +r.value > 0).sort((a, b) => a.day.localeCompare(b.day)).slice(-30); if (w.length < 2) return "";
+  const v = w.map(r => +r.value), lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+  const pts = w.map((r, i) => [10 + i * 300 / (w.length - 1), 90 - (+r.value - lo) / span * 70]);
+  return `<figure class="pg-chart"><svg viewBox="0 0 320 110" role="img" aria-label="Weight from ${v[0]} kg on ${shortDate(w[0].day)} to ${v[v.length - 1]} kg on ${shortDate(w[w.length - 1].day)}">
+    <polyline points="${pts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ")}"/>${pts.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3"/>`).join("")}
+    <text x="10" y="106">${v[0]} kg</text><text x="310" y="106" text-anchor="end">${v[v.length - 1]} kg</text></svg><figcaption>Weight, last ${w.length} entries</figcaption></figure>`;
+};
+const ACCT = {
+  async plans(el) {
+    const rows = await me("/rest/v1/plans?select=id,title,body,created_at&order=created_at.desc");
+    el.innerHTML = rows.length ? rows.map((p, i) => `<details class="plan"${i ? "" : " open"}><summary><b>${esc(p.title)}</b> <small>${dateOf(p.created_at)}</small></summary><div class="plan-body">${paras(p.body)}</div></details>`).join("")
+      : `<p class="muted-line">No plans yet. When ${esc(herName())} writes one for you, it appears here.</p>`;
+  },
+  async progress(el) {
+    const today = todayIST();
+    el.innerHTML = `<form class="ask pg-form"><div class="form-grid">
+        <label>What to log<select name="kind"><option value="weight">Weight</option><option value="mood">Mood</option><option value="symptom">Symptom</option><option value="note">Note</option></select></label>
+        <label>Day<input type="date" name="day" value="${today}" max="${today}" required></label>
+        <label class="pg-val"><span>Weight in kg</span><input name="value" required maxlength="200"></label>
+        <label class="pg-lv" hidden>How strong? <small>0–10</small><input type="number" name="level" min="0" max="10" step="1" inputmode="numeric"></label></div>
+        <div><button class="btn-pill" type="submit">Save</button></div><p class="news-msg" role="status"></p></form><div class="pg-list" aria-live="polite"></div>`;
+    const f = el.querySelector("form"), msg = f.querySelector(".news-msg"), list = el.querySelector(".pg-list");
+    const LABEL = { weight: ["Weight in kg", "e.g. 62.5", "decimal"], mood: ["How you feel", "e.g. calm, tired", "text"], symptom: ["Symptom", "e.g. bloating", "text"], note: ["Note", "anything you'd like her to know", "text"] };
+    const kind = () => { const k = f.kind.value, [l, ph, im] = LABEL[k]; f.querySelector(".pg-val span").textContent = l; f.value.placeholder = ph; f.value.inputMode = im;
+      const lv = f.querySelector(".pg-lv"); lv.hidden = !["mood", "symptom"].includes(k); f.level.required = !lv.hidden; };
+    f.kind.onchange = kind; kind();
+    const load = async () => {
+      const rows = await me("/rest/v1/logs?select=id,day,kind,value,level&kind=in.(weight,mood,symptom,note)&order=day.desc,id.desc&limit=200");
+      list.innerHTML = weightChart(rows) + (rows.length ? `<ul class="log-list">${rows.slice(0, 40).map(r => `<li><span><small>${shortDate(r.day)} · ${esc(r.kind)}</small> ${esc(r.value)}${r.kind === "weight" ? " kg" : ""}${r.level !== null ? ` <b>${+r.level}/10</b>` : ""}</span>
+        <button type="button" class="link-btn" data-del="${+r.id}" aria-label="Delete this ${esc(r.kind)} entry">Delete</button></li>`).join("")}</ul>` : `<p class="muted-line">Nothing logged yet.</p>`);
+    };
+    list.onclick = async e => { const b = e.target.closest("[data-del]"); if (!b) return; b.disabled = true;
+      try { await me(`/rest/v1/logs?id=eq.${+b.dataset.del}`, "DELETE"); await load(); } catch { b.disabled = false; msg.textContent = "Sorry, that couldn't be deleted just now."; } };
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const k = f.kind.value, v = f.value.value.trim(), lv = f.level.value === "" ? null : Math.round(+f.level.value);
+      if (k === "weight" && !(+v >= 20 && +v <= 300)) return msg.textContent = "Please enter your weight in kg, for example 62.5.";
+      if (!v || f.day.value > today) return msg.textContent = "Please fill this in.";
+      f.querySelector("button").disabled = true; msg.textContent = "Saving…";
+      try { await me("/rest/v1/logs", "POST", { day: f.day.value, kind: k, value: k === "weight" ? String(+v) : v.slice(0, 500), level: ["mood", "symptom"].includes(k) ? lv : null });
+        f.value.value = ""; f.level.value = ""; msg.textContent = "Saved."; await load(); }
+      catch { msg.textContent = "Sorry, that didn't save. Please try again."; }
+      f.querySelector("button").disabled = false;
+    };
+    await load();
+  },
+  journal(el) { el.innerHTML = `<p>Your food & symptom journal. It's also at <a href="#/journal-log">My food & symptom journal</a> in the tools.</p><div class="jr"></div>`; return journalInit(el.querySelector(".jr")); },
+  async messages(el, row) {
+    el.innerHTML = `<ol class="thread" aria-live="polite"></ol><form class="ask msg-form"><label>Message to ${esc(herName())}<textarea name="body" required maxlength="5000" rows="4"></textarea></label>
+      <p class="tool-note">For anything urgent or an emergency, please call a doctor or 112, not a message.</p><div><button class="btn-pill" type="submit">Send</button></div><p class="news-msg" role="status"></p></form>`;
+    const th = el.querySelector(".thread"), f = el.querySelector("form"), msg = f.querySelector(".news-msg");
+    const load = async () => { const rows = await me("/rest/v1/messages?select=id,body,from_admin,created_at&order=created_at");
+      th.innerHTML = rows.length ? rows.map(m => `<li class="${m.from_admin ? "from-her" : "from-me"}"><p class="cm-by"><b>${m.from_admin ? esc(herName()) : "You"}</b> · <time datetime="${esc(m.created_at)}">${dateOf(m.created_at)}</time></p>${paras(m.body)}</li>`).join("")
+        : `<li class="muted-line">No messages yet. Say hello!</li>`; };
+    f.onsubmit = async e => {
+      e.preventDefault(); const body = f.body.value.trim(); if (!body) return;
+      f.querySelector("button").disabled = true; msg.textContent = "Sending…";
+      try { await me("/rest/v1/messages", "POST", { email: row.email.toLowerCase(), body }); f.reset(); msg.textContent = "Sent."; await load(); }
+      catch { msg.textContent = "Sorry, that didn't send. Please try again."; }
+      f.querySelector("button").disabled = false;
+    };
+    await load();
+  },
+  async appointments(el) {
+    const rows = await me("/rest/v1/bookings?select=id,service,preferred,status,created_at&order=created_at.desc");
+    const ST = { new: "Requested", confirmed: "Confirmed", done: "Done", cancelled: "Cancelled" };
+    el.innerHTML = (rows.length ? `<ul class="log-list">${rows.map(b => `<li><span><b>${esc(b.service || "Consultation")}</b>${b.preferred ? ` · ${esc(b.preferred)}` : ""}<br><small>Asked on ${dateOf(b.created_at)}</small></span><span class="status st-${esc(b.status)}">${ST[b.status] || esc(b.status)}</span></li>`).join("")}</ul>`
+      : `<p class="muted-line">No bookings with this email yet.</p>`) + (bookable() ? `<p><a class="btn-pill" href="#/book">Book a consultation</a></p>` : "");
+  },
+  privacy(el, row) {
+    el.innerHTML = `<h3>What's stored about you</h3><ul>
+        <li>Your email address, so you can sign in${row ? ", and the name and membership details " + esc(herName()) + " added" : ""}.</li>
+        ${row ? `<li>Plans she wrote for you, your progress entries and journal, your messages, and bookings made with this email.</li>` : `<li>Bookings or newsletter sign-ups made with this email, if any. Your journal stays on this device.</li>`}
+        <li>Only you and ${esc(herName())} can read them.</li></ul>
+      <form class="ask del-form"><h3>Delete my data</h3><p>This removes everything above, your newsletter subscription and your sign-in, and clears the journal on this device. It can't be undone.</p>
+        <label>Type DELETE to confirm<input name="confirm" autocomplete="off" required></label>
+        <div><button class="btn-pill danger" type="submit">Delete my data</button></div><p class="news-msg" role="status"></p></form>
+      <p><button type="button" class="btn-pill light" id="signout">Sign out</button></p>`;
+    el.querySelector("#signout").onclick = () => { signOut(); route(); };
+    const f = el.querySelector(".del-form"), msg = f.querySelector(".news-msg");
+    f.onsubmit = async e => {
+      e.preventDefault();
+      if (f.confirm.value.trim() !== "DELETE") return msg.textContent = "Please type DELETE in capital letters to confirm.";
+      f.querySelector("button").disabled = true; msg.textContent = "Deleting…";
+      try { await me("/rest/v1/rpc/delete_my_data", "POST", {}); localStorage.removeItem(JOURNAL); signOut();
+        page.querySelector("#acct").innerHTML = `<div class="result" tabindex="-1"><h3>Your data is deleted</h3><p>Everything stored about you has been removed, and you're signed out. Thank you for being here.</p></div>`;
+        page.querySelector("#acct .result").focus(); }
+      catch { f.querySelector("button").disabled = false; msg.textContent = "Sorry, that didn't work. Please try again, or email her to have your data removed."; }
+    };
+  } };
+
+// ---------- pages: account, journal log, meal plan, join, course ----------
+Object.assign(EXTRA, {
+  account: () => ({ title: "My account · Arogyaveda", html: `<div class="wrap narrow acct">${head("Your space", "My account", "")}<div id="acct"><p class="muted-line">One moment…</p></div></div>`, after: accountInit }),
+  "journal-log": () => ({ title: "My food & symptom journal · Arogyaveda", html: `<div class="wrap tool"><a class="back" href="#/tools">← All tools</a>${head("Free tool", "My food & symptom journal", "Note what you eat and how you feel. After two weeks, it looks for gentle patterns.")}<div id="jr"></div></div>`,
+    after: () => journalInit(page.querySelector("#jr")) }),
+  "meal-plan": mealPlanPage,
+  join() {
+    const m = M(), pay = /^https:\/\//.test(m.payLink || "") ? m.payLink : "", cs = courses();
+    return { title: (m.title || "Membership") + " · Arogyaveda", html: `<div class="wrap narrow">${head("Membership", esc(m.title || "Membership"), m.on ? "" : "Membership isn't open yet. Subscribe to hear when it is.")}
+      ${m.on ? `<div class="join-box">${m.price ? `<p class="join-price">${esc(m.price)}</p>` : ""}
+        ${(m.perks || []).length ? `<ul class="join-perks">${m.perks.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        ${pay ? `<p><a class="btn-pill" href="${esc(pay)}" target="_blank" rel="noopener">Join and pay</a></p>` : ""}
+        <p class="tool-note">After paying, sign in with the same email: I'll switch on your membership within a day.</p>
+        <p><a class="more" href="#/account">Already a member? Sign in</a></p></div>` : subBox()}
+      ${cs.length ? `<h2 class="tool-group">Courses for members</h2><div class="series-row">${cs.map(c => `<a class="series-card" href="#/course/${slugify(c)}"><span class="kicker">${courseList(c).length} lessons</span><h3>${esc(c)}</h3></a>`).join("")}</div>` : ""}</div>`,
+      after() { const sb = page.querySelector(".sub-box"); if (sb && window.subscribeForm) subscribeForm(sb); } };
+  },
+  course(slug) {
+    const name = courses().find(c => slugify(c) === slug); if (!name) return null;
+    const list = courseList(name);
+    return { title: name + " · Arogyaveda", html: `<div class="wrap narrow">${head("Course", esc(name), `${list.length} lessons for members, one new lesson a day.`)}
+      <p class="course-status muted-line" role="status"></p>
+      <ol class="course-list">${list.map(p => `<li data-lesson="${+p.lesson || 1}"><span class="kicker">Lesson ${+p.lesson || ""}</span> <a href="#/post/${esc(p.id)}">${esc(p.title)}</a> <small class="lock"></small></li>`).join("")}</ol>
+      <aside class="members-box course-join"><p>${M().on ? `Courses come with ${esc(M().title || "membership")}.` : "Courses are for members."}</p><p class="mb-act">${M().on ? `<a class="btn-pill" href="#/join">Join</a>` : ""}<a class="btn-pill light" href="#/account">Sign in</a></p></aside></div>`,
+      async after() {
+        if (!session()) return;
+        const st = page.querySelector(".course-status");
+        try {
+          const [row, admin] = await Promise.all([myRow(), isAdmin()]);
+          if (!admin && !memberOK(row)) return st.textContent = "Your account doesn't include membership yet.";
+          page.querySelector(".course-join").remove();
+          if (admin) return st.textContent = "You can see every lesson.";
+          const today = todayIST();
+          page.querySelectorAll(".course-list li").forEach(li => { const open = lessonOpens(row, li.dataset.lesson);
+            if (open > today) { const a = li.querySelector("a"); a.replaceWith(Object.assign(document.createElement("span"), { textContent: a.textContent, className: "locked" })); li.querySelector(".lock").textContent = "Opens " + shortDate(open); } });
+          st.textContent = `You're on day ${Math.round((Date.parse(today) - Date.parse(istDay(row.created_at))) / 864e5) + 1} of your membership.`;
+        } catch {}
+      } };
+  } });
+
+// Sign in, WhatsApp channel and the chat bubble, added once the page script has read settings.
+function readerNav() {
+  if (dbConf()) {
+    const label = session() ? "My account" : "Sign in", li = document.createElement("li");
+    li.innerHTML = `<a href="#/account">${label}</a>`; document.querySelector("nav ul").append(li);
+    const ask = document.querySelector('footer a[href="#/ask"]'); if (ask) ask.closest("li").insertAdjacentHTML("afterend", `<li><a href="#/account">${label}</a></li>`);
+  }
+  if (waChannel()) document.querySelector(".reach").insertAdjacentHTML("beforeend", `<li><svg class="icon"><use href="#i-whatsapp"/></svg><a href="${esc(waChannel())}" target="_blank" rel="noopener">Join on WhatsApp</a></li>`);
+  if ((S.chat || {}).on) chatInit();
+}
 
 // Booking link in the menu and footer, only once she turns on consultations or sets a booking link.
 const bookable = () => !!(S.consult || {}).on || /^https:\/\//.test(S.booking || "");

@@ -120,13 +120,16 @@ export async function run({ kind, id, force, site, settings, posts, serviceKey }
     if (!r.ok) throw new Error("Database error " + r.status + " (check SUPABASE_SERVICE_KEY and that tools/database.sql was run).");
     return opts.method ? null : r.json();
   };
+  // Subscribers with their chosen topics (none = everything); before the round-two database update there's no interests column.
+  const readers = () => db("subscribers?select=email,token,interests").catch(() => db("subscribers?select=email,token"));
+  const wants = (s, p) => !s.interests?.length || s.interests.includes(p.category);
 
   if (kind === "newsletter") {
     const post = posts.find(p => p.id === id);
     if (!post) throw new Error(`No published story with id "${id}" (drafts and scheduled stories can't be emailed yet).`);
     const ledger = fs.existsSync(LEDGER) ? JSON.parse(fs.readFileSync(LEDGER, "utf8")) : {};
     if (ledger[id] && !force) { console.log(`"${post.title}" was already sent on ${ledger[id].sentAt}. Choose "send again" to repeat.`); return 0; }
-    const list = await db("subscribers?select=email,token");
+    const list = (await readers()).filter(s => wants(s, post));
     let sent = 0;
     for (const s of list) if (await deliver(s.email, newsletterEmail(post, settings, site, s.token))) sent++;
     console.log(`Sent "${post.title}" to ${sent} of ${list.length} subscribers.`);
@@ -159,12 +162,16 @@ export async function run({ kind, id, force, site, settings, posts, serviceKey }
     const list = posts.filter(p => !ledger["digest:" + p.id] && new Date(p.publishAt || p.posted || p.date + "T12:00:00+05:30") >= since)
       .sort((a, b) => String(b.publishAt || b.posted || b.date).localeCompare(String(a.publishAt || a.posted || a.date))).slice(0, 8);
     if (!list.length) { console.log("No new stories this week: no digest sent."); return 0; }
-    const subs = await db("subscribers?select=email,token");
-    let sent = 0;
-    for (const s of subs) if (await deliver(s.email, digestEmail(list, settings, site, s.token))) sent++;
-    console.log(`Sent the digest (${list.length} stories) to ${sent} of ${subs.length} subscribers.`);
+    const subs = await readers();
+    let sent = 0, skipped = 0;
+    for (const s of subs) {
+      const mine = list.filter(p => wants(s, p));
+      if (!mine.length) { skipped++; continue; }
+      if (await deliver(s.email, digestEmail(mine, settings, site, s.token))) sent++;
+    }
+    console.log(`Sent the digest (${list.length} stories) to ${sent} of ${subs.length} subscribers (${skipped} chose other topics).`);
     if (sent) { const at = new Date().toISOString(); for (const p of list) ledger["digest:" + p.id] = { sentAt: at, sent }; fs.writeFileSync(LEDGER, JSON.stringify(ledger, null, 2) + "\n"); }
-    return subs.length - sent;
+    return subs.length - sent - skipped;
   }
   throw new Error("Unknown email kind: " + kind);
 }

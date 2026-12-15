@@ -16,7 +16,7 @@ assert.match(welcomeEmail(settings, "https://site.example.com", "t").html, /down
 const sent = [];
 http.sleep = async () => {};
 http.fetch = async (url, o = {}) => {
-  if (url.includes("/rest/v1/subscribers")) return new Response(JSON.stringify([{ email: "a@example.com", token: "t1" }]));
+  if (url.includes("/rest/v1/subscribers")) return new Response(JSON.stringify([{ email: "a@example.com", token: "t1", interests: [] }, { email: "b@example.com", token: "t2", interests: ["Recipes"] }]));
   if (url.includes("outbox")) { sent.push(JSON.parse(o.body)); return new Response("{}"); }
   if (url.includes("TOKEN_URL")) return new Response(JSON.stringify({ value: "id" }));
   throw new Error("unexpected " + url);
@@ -27,7 +27,8 @@ const posts = [{ id: "fresh-one", title: "Fresh", summary: "New", category: "Min
 const fs = await import("node:fs"), ledgerPath = new URL("./newsletter-sent.json", import.meta.url), before = fs.existsSync(ledgerPath) ? fs.readFileSync(ledgerPath) : null;
 try {
   assert.equal(await run({ kind: "digest", settings, posts, site: "https://site.example.com", serviceKey: "k" }), 0);
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, 1, "the Recipes-only reader gets no Mind digest");
+  assert.equal(sent[0].to, "a@example.com");
   assert.match(sent[0].html, /Fresh/); assert.doesNotMatch(sent[0].html, /Old/);
   assert.equal(await run({ kind: "digest", settings, posts, site: "https://site.example.com", serviceKey: "k" }), 0);
   assert.equal(sent.length, 1, "a story goes in one digest only");

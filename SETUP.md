@@ -189,6 +189,26 @@ button in the console).
 - **Stats:** *Audience* shows where readers come from (Instagram, Google, WhatsApp, email…), which stories bring subscribers, and the best times to post.
 - **Listen:** every story has a Listen button that reads it aloud with the reader's own phone or computer voice (English, and Tamil where there's a Tamil version).
 
+## Clients, members, Ask Arogyaveda and more (round two)
+
+**Do these in this order, once:**
+1. Run `tools/database.sql` again in Supabase (SQL Editor > New query > paste > Run). It makes **your** console account the only admin (the first account in the project). Check *Authentication > Users*: the oldest user must be you.
+2. Only then: in Supabase *Authentication > Sign In / Providers > Email*, switch on **Allow new users to sign up**, so clients and members can sign in with an emailed link. Readers who sign in see only their own things; they can never open the console or see other people's data.
+3. *Authentication > URL Configuration*: add `https://www.ganaverse.com/arogyaveda/` to **Redirect URLs**.
+4. Recommended: *Authentication > Emails > SMTP Settings*: Supabase's built-in sender only manages a few sign-in emails an hour. Use your own sender (for example Resend) if many people sign in.
+
+- **Ask Arogyaveda:** a chat bubble on the site that answers from your published stories only, with links to them (Site settings > Ask Arogyaveda). Limited per reader so your free Groq plan isn't used up.
+- **Meal planner:** readers get a 7-day plan built from your recipes, and can save it as a PDF.
+- **Multiply:** one click turns a post into Instagram slides, a Reel script, a WhatsApp message, a Pinterest pin, an X thread and a Shorts description, ready to copy.
+- **Voice to post:** speak (English or Tamil) or upload a voice note; the AI writer turns it into a post.
+- **Needs a refresh:** old or little-read posts, with suggested updates.
+- **Clients & members:** add people by email. Clients get your plans, a progress log, messages and their appointments. Members read members-only stories and courses. Payment: readers pay with your own payment link; then you tick *Member* for their email. Their health logs stay in your database, visible only to them and you, and they can delete everything with *Delete my data*.
+- **Food & symptom journal:** readers log meals and symptoms. It stays on their own phone unless they're your client or member.
+- **Hindi and Telugu** versions next to Tamil, each with its own page for Google.
+- **WhatsApp channel:** add its link in Site settings: it shows on the site, and Multiply writes the message for it. (WhatsApp doesn't let websites post to channels automatically, so you post it yourself.)
+- **Expert review badge:** shows only the reviewer you enter (name and qualification). Never put in a name without that person's agreement.
+- **Health-claim check:** when switched on, publishing waits until every flagged health claim has a source, a doctor note, or your reason.
+
 ## What's on the site
 
 - **Home:** the promise line (Site settings), four pillar cards, series, and a link to the tools.

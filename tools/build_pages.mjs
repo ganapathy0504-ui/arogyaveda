@@ -61,7 +61,7 @@ export function build(site) {
   // story pages
   const dir = path.join(ROOT, "stories");
   fs.mkdirSync(dir, { recursive: true });
-  const keep = new Set();
+  const keep = new Set(), urls = [], LANGS = ["ta", "hi", "te"];
   for (const p of posts) {
     if (!/^[\w-]+$/.test(p.id)) { console.warn(`skipped story with unusual id: ${p.id}`); continue; }
     const url = `${site}/stories/${p.id}.html`;
@@ -76,19 +76,30 @@ export function build(site) {
       if (p.cookMins) ld.cookTime = `PT${+p.cookMins}M`;
       if (p.prepMins || p.cookMins) ld.totalTime = `PT${(+p.prepMins || 0) + (+p.cookMins || 0)}M`;
     }
+    if (p.reviewedBy?.name) { ld.reviewedBy = { "@type": "Person", name: p.reviewedBy.name, ...(p.reviewedBy.credential ? { jobTitle: p.reviewedBy.credential } : {}) }; if (p.reviewedOn) ld.lastReviewed = p.reviewedOn; }
+    if (p.updatedOn) ld.dateModified = p.updatedOn;
     if (p.sources?.length) ld.citation = p.sources.map(s => s.url ? { "@type": "CreativeWork", name: s.text, url: s.url } : s.text);
-    const page = fillHead(home, headTags({ title: p.title, description, url, image, imageAlt: p.imageAlt, type: "article",
-        extra: `\n  <script type="application/ld+json">${json(ld)}</script>` }))
-      .replace("<head>", '<head>\n  <base href="../">')
-      .replace(/<title>[^<]*<\/title>/, `<title>${attr(p.title)} · Arogyaveda</title>`)
-      .replace(/(<meta name="description" content=")[^"]*/, `$1${attr(description)}`)
-      .replace("<body>", `<body data-post="${p.id}">`);
-    fs.writeFileSync(path.join(dir, `${p.id}.html`), page);
-    keep.add(`${p.id}.html`);
+    // One page per language (English plus any Tamil, Hindi, Telugu version), linked to each other for Google.
+    const langs = ["en", ...LANGS.filter(l => p[l]?.title && p[l]?.body)], href = l => `${site}/stories/${p.id}${l === "en" ? "" : "." + l}.html`;
+    const alts = langs.length > 1 ? langs.map(l => `\n  <link rel="alternate" hreflang="${l}" href="${attr(href(l))}">`).join("") : "";
+    for (const l of langs) {
+      const t = l === "en" ? p : p[l], d = l === "en" ? description : t.summary || description;
+      const page = fillHead(home, headTags({ title: t.title, description: d, url: href(l), image, imageAlt: p.imageAlt, type: "article",
+          extra: alts + `\n  <script type="application/ld+json">${json({ ...ld, headline: t.title, name: t.title, description: d, mainEntityOfPage: href(l), inLanguage: l })}</script>` }))
+        .replace("<head>", '<head>\n  <base href="../">')
+        .replace('<html lang="en">', `<html lang="${l}">`)
+        .replace(/<title>[^<]*<\/title>/, `<title>${attr(t.title)} · Arogyaveda</title>`)
+        .replace(/(<meta name="description" content=")[^"]*/, `$1${attr(d)}`)
+        .replace("<body>", `<body data-post="${p.id}"${l === "en" ? "" : ` data-lang="${l}"`}>`);
+      const file = `${p.id}${l === "en" ? "" : "." + l}.html`;
+      fs.writeFileSync(path.join(dir, file), page);
+      keep.add(file);
+      if (l !== "en") urls.push([href(l), p.updatedOn || p.date]);
+    }
   }
   for (const f of fs.readdirSync(dir)) if (f.endsWith(".html") && !keep.has(f)) fs.unlinkSync(path.join(dir, f));  // deleted stories
 
-  const urls = [[site + "/", new Date().toISOString().slice(0, 10)], ...posts.filter(p => keep.has(`${p.id}.html`)).map(p => [`${site}/stories/${p.id}.html`, p.date])];
+  urls.unshift([site + "/", new Date().toISOString().slice(0, 10)], ...posts.filter(p => keep.has(`${p.id}.html`)).map(p => [`${site}/stories/${p.id}.html`, p.updatedOn || p.date]));
   fs.writeFileSync(path.join(ROOT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map(([u, d]) => `  <url><loc>${attr(u)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
