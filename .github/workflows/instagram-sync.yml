@@ -2,6 +2,7 @@
 # - Every 6 hours: new Instagram / Facebook / YouTube posts about food, health or the mind become blog posts.
 # - On every change (and every 6 hours): rebuilds the story pages used for link previews and Google,
 #   then shares stories written on the site to Instagram, Facebook and YouTube.
+# - Every hour: the same rebuild and sharing, so a story scheduled in the console goes live (and out) within the hour.
 # Repository secrets (Settings > Secrets and variables > Actions): GROQ_API_KEY, plus any of
 # IG_ACCESS_TOKEN, FB_PAGE_ID + FB_PAGE_TOKEN, YT_CHANNEL_ID, YT_CLIENT_ID + YT_CLIENT_SECRET + YT_REFRESH_TOKEN.
 # Platforms without secrets are skipped. Optional variable SITE_URL if the site has its own domain. See SETUP.md.
@@ -10,6 +11,7 @@ name: Blog and social sync
 on:
   schedule:
     - cron: "0 */6 * * *"
+    - cron: "30 * * * *"  # scheduled stories
   workflow_dispatch: {}  # "Run workflow" button for a manual run
   push:
     branches: [main]
@@ -35,7 +37,7 @@ jobs:
         with:
           node-version: "22"
       - name: Social posts to blog
-        if: github.event_name != 'push'  # a site edit doesn't need a social check (saves AI use)
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 */6 * * *'  # site edits and the hourly run skip the social check (saves AI use)
         run: |
           pip install -r tools/requirements.txt
           python tools/instagram_sync.py

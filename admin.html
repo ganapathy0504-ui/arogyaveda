@@ -163,6 +163,33 @@
     #slist { max-height: 420px; overflow-y: auto; }
     @media (max-width: 900px) { .ed, .set, .aud { grid-template-columns: 1fr; } .ed-side, .set-nav { position: static; max-height: none; } .set-nav { flex-direction: row; flex-wrap: wrap; } }
     .msig { margin: .5rem 0 0; padding: .9rem 1rem; border: 1px dashed var(--rule); border-radius: 12px; background: #fff; }
+    /* writer tools: badges, lists, check panel, preview, calendar, stats */
+    .pbadge { position: absolute; right: .5rem; top: .5rem; font: 600 .7rem/1 inherit; font-style: normal; padding: .3rem .5rem; border-radius: 6px; background: #fff; color: var(--green); }
+    .pbadge.draft { background: #f7ecd9; color: #8a6420; } .pbadge.sched { background: #e4ecf7; color: #234a7a; }
+    .list-row.src { grid-template-columns: 1.3fr 1fr auto; } .list-row.opt { grid-template-columns: 1fr 1fr auto; }
+    #pollBox:not(.quiz) .res { display: none; } #pollBox:not(.quiz) .list-row.opt { grid-template-columns: 1fr auto; }
+    .ck { list-style: none; padding: 0; margin: .4rem 0 0; font-size: .86rem; } .ck li { margin: .25rem 0; } .ck .ok::before { content: "✅ "; } .ck .no::before { content: "⬜ "; }
+    .count { float: right; font-weight: 600; } .count.no { color: #8a6420; } .count.ok { color: #2e7d4f; }
+    .chk { border-top: 1px solid var(--rule); padding: .55rem 0; display: flex; gap: .5rem; align-items: flex-start; flex-wrap: wrap; font-size: .9rem; } .chk > div { flex: 1; min-width: 12rem; }
+    .chk del { color: var(--red); } .chk ins { color: #1d4d30; text-decoration: none; font-weight: 600; } #checkOut h4 { margin: 1rem 0 .2rem; font-family: var(--serif); font-weight: 500; color: var(--green); }
+    .modal { position: fixed; inset: 0; z-index: 20; background: rgba(20,30,25,.6); display: flex; align-items: center; justify-content: center; padding: .6rem; }
+    .modal-in { background: var(--card); border-radius: 16px; width: min(1100px, 100%); height: min(92vh, 900px); display: flex; flex-direction: column; overflow: hidden; }
+    .modal-h { display: flex; gap: .5rem; align-items: center; padding: .6rem .8rem; border-bottom: 1px solid var(--rule); } .modal-h .chips { flex: 1; }
+    .pvbox { flex: 1; overflow: auto; display: flex; justify-content: center; padding: .8rem; background: #efe6d6; }
+    .pvbox > div { flex: none; overflow: hidden; } .pvbox iframe { border: 0; background: #fff; transform-origin: 0 0; box-shadow: 0 10px 30px -15px rgba(0,0,0,.5); }
+    .cal-h { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: .8rem; } .cal-h h2 { margin: 0; min-width: 9rem; text-align: center; }
+    .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; } .cal-w { font-size: .72rem; font-weight: 600; color: var(--muted); text-align: center; text-transform: uppercase; }
+    .cal-d { min-height: 6rem; background: #fff; border: 1px solid #efe6d6; border-radius: 8px; padding: .25rem; min-width: 0; } .cal-d.out { background: transparent; border-color: transparent; } .cal-d.today { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+    .cal-n { font-size: .75rem; color: var(--muted); } .cal-n i { font-style: normal; display: none; }
+    .cal-p { display: block; width: 100%; text-align: left; border: 0; border-radius: 5px; padding: .15rem .3rem; margin-top: .15rem; font: 500 .72rem/1.25 inherit; cursor: pointer; background: #e4f1e8; color: #1d4d30; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cal-p.sched { background: #e4ecf7; color: #234a7a; } .cal-p.draft { background: #fff; color: #8a6420; border: 1px dashed #d8b980; }
+    .aud > div, .qhead > div { min-width: 0; overflow-wrap: anywhere; }
+    .heat { display: grid; grid-template-columns: 2.2rem repeat(24, minmax(0, 1fr)); gap: 2px; font-size: .62rem; color: var(--muted); } .heat i { aspect-ratio: 1; border-radius: 2px; background: #efe6d6; }
+    @media (max-width: 640px) {
+      .list-row.src, .list-row.opt, #pollBox:not(.quiz) .list-row.opt { grid-template-columns: 1fr; } .list-row.src .btn, .list-row.opt .btn { justify-self: start; }
+      .cal { display: block; } .cal-w, .cal-d.out, .cal-d.none:not(.today) { display: none; } .cal-d { min-height: 0; margin-bottom: .3rem; } .cal-n i { display: inline; }
+      .cal-p { white-space: normal; font-size: .85rem; padding: .3rem .5rem; } .modal { padding: 0; } .modal-in { height: 100vh; border-radius: 0; }
+    }
   </style>
 </head>
 <body>
@@ -172,6 +199,7 @@
   <nav id="tabs" class="hidden">
     <button data-tab="dashboard">Dashboard</button>
     <button data-tab="posts">Posts</button>
+    <button data-tab="calendar">Calendar</button>
     <button data-tab="settings">Site settings</button>
     <button data-tab="subscribers">Audience</button>
     <button data-tab="mail">Mail</button>
@@ -453,7 +481,7 @@
   function show(t) {
     tab = t;
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
-    ({ dashboard, posts: postsList, settings: settingsForm, subscribers, mail: () => mail(), tools: toolsTab, connections })[t]();
+    ({ dashboard, posts: postsList, calendar, settings: settingsForm, subscribers, mail: () => mail(), tools: toolsTab, connections })[t]();
     scrollTo(0, 0);
   }
 
@@ -465,20 +493,25 @@
     const nets = ["instagram", "facebook", "youtube"].filter(n => done[n]);
     return nets.length ? nets.map(n => `<span class="tag">${n}</span>`).join("") : `<span class="tag warn">sharing soon</span>`;
   }
+  // A post is live when it isn't a draft and its publish time (if any) has come; scheduled ones wait for the hourly rebuild.
+  const status = p => p.draft ? "draft" : p.publishAt && new Date(p.publishAt) > new Date() ? "sched" : "pub";
+  const istDate = iso => new Date(iso).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 16).replace(" ", "T");   // "YYYY-MM-DDTHH:MM" in IST
+  const shortDate = iso => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
   const CAT_ICON = { Nutrition: "🥗", "Gut health": "🌿", "Gut Health": "🌿", Recipes: "🍲", Mind: "🧠" };
   function postsList() {
     const P = site.posts.data;
-    let cat = "", q = "";
+    let cat = "", q = "", st = "";
     app.innerHTML = `<div id="msg" class="msg" hidden></div>
       <div class="phead"><div><h1>Posts</h1><p class="muted">${P.length} stories on the site. New posts on Instagram, Facebook and YouTube arrive here by themselves.</p></div>
         <button class="btn gold big" id="new">✦ New post</button></div>
       <div class="pbar"><input id="pq" type="search" placeholder="Search stories" aria-label="Search stories">
+        <div class="chips">${[["", "All"], ["pub", "Published"], ["sched", "Scheduled"], ["draft", "Drafts"]].map(([k, l]) => `<button class="chip${k ? "" : " on"}" data-st="${k}">${l}</button>`).join("")}</div>
         <div class="chips">${["", ...CATS].map(c => `<button class="chip${c ? "" : " on"}" data-cat="${esc(c)}">${c ? (CAT_ICON[c] || "•") + " " + esc(c) : "All"}</button>`).join("")}</div></div>
       <div class="pgrid" id="pgrid"></div>`;
     const draw = () => {
-      const rows = P.map((p, i) => [p, i]).filter(([p]) => (!cat || p.category === cat) && (!q || (p.title + " " + p.summary + " " + (p.tags || []).join(" ")).toLowerCase().includes(q)));
+      const rows = P.map((p, i) => [p, i]).filter(([p]) => (!st || status(p) === st) && (!cat || p.category === cat) && (!q || (p.title + " " + p.summary + " " + (p.tags || []).join(" ")).toLowerCase().includes(q)));
       $("#pgrid").innerHTML = rows.length ? rows.map(([p, i]) => `<article class="pcard">
-        <div class="pimg">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span>${CAT_ICON[p.category] || "📝"}</span>${p.videoFile || p.video ? `<i class="pvid">▶ video</i>` : ""}</div>
+        <div class="pimg">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span>${CAT_ICON[p.category] || "📝"}</span>${p.videoFile || p.video ? `<i class="pvid">▶ video</i>` : ""}${status(p) === "draft" ? `<i class="pbadge draft">Draft</i>` : status(p) === "sched" ? `<i class="pbadge sched">Scheduled ${esc(shortDate(p.publishAt))}</i>` : ""}</div>
         <div class="pbody"><div class="pmeta"><b>${esc(p.category)}</b> · ${esc(p.date)}${p.ai ? ` · <span title="Written with AI help">✦ AI</span>` : ""}</div>
           <h3>${esc(p.title)}</h3><p>${esc((p.summary || "").slice(0, 120))}${(p.summary || "").length > 120 ? "…" : ""}</p>
           <div class="pshare">${shared(p)}</div>
@@ -510,13 +543,16 @@
     };
     $("#new").onclick = () => editor(null);
     $("#pq").oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+    app.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { st = b.dataset.st; app.querySelectorAll("[data-st]").forEach(x => x.classList.toggle("on", x === b)); draw(); });
     app.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { cat = b.dataset.cat; app.querySelectorAll("[data-cat]").forEach(x => x.classList.toggle("on", x === b)); draw(); });
     draw();
   }
 
-  function editor(index, brief = "") {
+  // index: the post's place in posts.js, or null for a new one. restored: a post from the autosave, shown instead of the saved one.
+  function editor(index, brief = "", restored = null) {
     const P = site.posts.data, isNew = index === null;
-    const p = isNew ? { date: today() } : P[index];
+    const p = restored ? structuredClone(restored) : isNew ? { date: today() } : P[index];
+    const AKEY = "av-autosave-" + (isNew ? "new" : P[index].id);
     let photo = null, video = null;    // new uploads: { data, url, ratio, bytes } / { data, name, size }
     const dis = server.ai ? "" : "disabled";
     app.innerHTML = `<div id="msg" class="msg" hidden></div>
@@ -532,11 +568,26 @@
           <label>Title</label><input id="title" class="big" value="${esc(p.title)}">
           <label>Summary <small>shown on the story card</small></label><textarea id="summary" style="min-height:4rem">${esc(p.summary)}</textarea>
           <label>Story <small>leave a blank line between paragraphs</small></label><textarea id="body" class="tall">${esc(p.body)}</textarea>
-          <details class="recipe" ${p.ingredients || p.steps ? "open" : ""}><summary>🍲 Recipe details <small>ingredients and method, for recipes</small></summary>
+          <details class="recipe" ${p.ingredients || p.steps || p.servings ? "open" : ""}><summary>🍲 Recipe details <small>ingredients and method, for recipes</small></summary>
             <div class="row">
               <div><label>Ingredients <small>one per line</small></label><textarea id="ingredients">${esc((p.ingredients || []).join("\n"))}</textarea></div>
               <div><label>Steps <small>one per line</small></label><textarea id="steps">${esc((p.steps || []).join("\n"))}</textarea></div>
-            </div></details>
+            </div>
+            <div class="row"><div><label>Servings</label><input id="servings" type="number" min="1" max="99" value="${esc(p.servings || "")}"></div>
+              <div><label>Prep minutes</label><input id="prepMins" type="number" min="0" max="999" value="${esc(p.prepMins || "")}"></div>
+              <div><label>Cook minutes</label><input id="cookMins" type="number" min="0" max="999" value="${esc(p.cookMins || "")}"></div></div></details>
+        </div>
+        <div class="card ai">
+          <div class="sec-h"><span class="sec-i gold">✦</span><div><h2>Check my post</h2><p class="muted">Spelling and grammar, readability, title ideas, and health claims that need a source. Only suggestions: nothing changes unless you press Apply or Use.</p></div></div>
+          <button class="btn gold" id="check" type="button" ${dis}>✦ Check my post</button><div id="checkOut"></div>
+        </div>
+        <div class="card">
+          <div class="sec-h"><span class="sec-i">📚</span><div><h2>Sources</h2><p class="muted">Shown as numbered sources under the story. The link is optional.</p></div></div>
+          <div id="srcList">${(p.sources || []).map(srcRow).join("")}</div><button class="btn small light" id="addSrc" type="button">+ Add source</button>
+        </div>
+        <div class="card">
+          <div class="sec-h"><span class="sec-i">📊</span><div><h2>Poll or quiz</h2><p class="muted">Optional: a quick question at the end of the story. In a quiz, each answer shows its own result.</p></div></div>
+          <div id="pollBox"></div>
         </div>
         <div class="card">
           <div class="sec-h"><span class="sec-i">அ</span><div><h2>தமிழ் version</h2><p class="muted">Optional; readers can switch language on the story.</p></div></div>
@@ -553,12 +604,22 @@
           <label>Date</label><input id="date" type="date" value="${esc(p.date)}">
           <label>Web address <small>${isNew ? "made from the title" : "fixed once posted"}</small></label><input id="pid" value="${esc(p.id || "")}" ${isNew ? "" : "readonly"}>
           <label class="check"><input type="checkbox" id="share" ${p.share === false || p.instagram || p.link ? "" : "checked"} ${p.instagram || p.link ? "disabled" : ""}>Share to Instagram, Facebook and YouTube</label>
-          <button class="btn wide" id="save">${isNew ? "Publish" : "Save changes"}</button><div class="muted" id="status" style="margin-top:.4rem"></div>
+          <label>Publish on <small>India time; empty = now</small></label><input id="pubAt" type="datetime-local" value="${p.publishAt ? istDate(p.publishAt) : ""}">
+          <button class="btn wide" id="save"></button>
+          <div class="actions" style="margin-top:.5rem"><button class="btn light small" id="saveDraft" type="button">Save draft</button><button class="btn light small" id="preview" type="button">👁 Preview</button></div>
+          <div class="muted" id="status" style="margin-top:.4rem">${p.draft ? "This is a draft: not on the website yet." : status(p) === "sched" ? "Scheduled: goes live " + esc(shortDate(p.publishAt)) + "." : ""}</div>
         </div>
         <div class="card side">
           <h3>🖼 Photo</h3>
           ${dropzone("photo", "📷", p.image ? "Replace the photo" : "Add a photo", "Drop or tap · made smaller automatically", "image/*")}
           <div class="preview" id="photoPrev">${p.image ? `<img src="${esc(p.image)}" alt="">` : ""}</div><div class="minfo" id="photoInfo"></div>
+        </div>
+        <div class="card side">
+          <h3>🔎 Google and link previews</h3>
+          <label>Description <span class="count" id="seoN"></span><br><small>aim for 120-160 characters</small></label><textarea id="seo" style="min-height:5rem">${esc(p.seo)}</textarea>
+          <label>Photo description <small>for blind readers and Google</small></label><input id="imageAlt" value="${esc(p.imageAlt)}">
+          <div class="actions" style="margin-top:.6rem"><button class="btn gold small" id="seoAi" type="button" ${dis}>✦ AI fill</button></div>
+          <ul class="ck" id="seoCk"></ul>
         </div>
         <div class="card side">
           <h3>🎬 Video</h3>
@@ -600,6 +661,7 @@
         photo = await toJpeg(f);
         const ok = photo.ratio >= .8 && photo.ratio <= 1.91;
         $("#photoPrev").innerHTML = `<img src="${photo.url}" alt="">` + (ok ? "" : `<span class="tag warn">Instagram won't take this shape; crop it to between 4:5 and 1.91:1</span>`);
+        seoCheck();
         $("#photoInfo").innerHTML = photo.bytes < f.size ? `${size(f.size)} → <b>${size(photo.bytes)}</b> · ${Math.round(100 - photo.bytes / f.size * 100)}% smaller` : size(photo.bytes);
       } catch { photo = null; note("err", "That photo couldn't be opened. Try a JPEG or PNG."); }
     };
@@ -654,27 +716,127 @@
         <div class="actions"><button class="btn small light" id="dlAll">Download all slides</button></div>`;
       $("#dlAll").onclick = () => app.querySelectorAll("#slideOut a[download]").forEach((a, i) => setTimeout(() => a.click(), i * 300));
     };
-    $("#save").onclick = async () => {
-      const lines = s => $(s).value.split("\n").map(x => x.trim()).filter(Boolean);
+    const lines = s => $(s).value.split("\n").map(x => x.trim()).filter(Boolean);
+    const pubFuture = () => { const v = $("#pubAt").value; return v && new Date(v + ":00+05:30") > new Date() ? v + ":00+05:30" : ""; };
+    // The post as it would be saved (no checks, no uploads): for saving, preview and the autosave.
+    const build = () => {
       const id = slug($("#pid").value || $("#title").value);
       const post = Object.assign({}, p, {
         id, title: $("#title").value.trim(), category: $("#category").value, date: $("#date").value || today(),
         summary: $("#summary").value.trim(), body: $("#body").value.trim().replace(/\r/g, "") });
       for (const k of ["ingredients", "steps"]) { const v = lines("#" + k); if (v.length) post[k] = v; else delete post[k]; }
+      for (const k of ["servings", "prepMins", "cookMins"]) { const v = Math.round(+$("#" + k).value); if (v > 0) post[k] = v; else delete post[k]; }
       const yt = $("#yt").value.trim();
-      if (yt && !ytId(yt)) return note("err", "That YouTube link wasn't recognised.");
-      if (ytId(yt)) post.video = ytId(yt); else delete post.video;
+      if (ytId(yt)) post.video = ytId(yt); else if (!yt) delete post.video;
       const tags = $("#tags").value.split(",").map(t => t.trim()).filter(Boolean);
       if (tags.length) post.tags = tags; else delete post.tags;
       if ($("#series").value) { post.series = $("#series").value; post.part = +$("#part").value || undefined; } else { delete post.series; delete post.part; }
       const ta = { title: $("#taTitle").value.trim(), summary: $("#taSummary").value.trim(), body: $("#taBody").value.trim().replace(/\r/g, "") };
       if (ta.body) post.ta = ta; else delete post.ta;
       if (!$("#share").disabled) { if ($("#share").checked) delete post.share; else post.share = false; }
-      if (!post.title || !post.body) return note("err", "A post needs a title and a story.");
+      const at = pubFuture(); if (at) { post.publishAt = at; post.date = at.slice(0, 10); } else delete post.publishAt;
+      for (const k of ["seo", "imageAlt"]) { const v = $("#" + k).value.trim().replace(/\s+/g, " "); if (v) post[k] = v; else delete post[k]; }
+      const src = [...app.querySelectorAll("#srcList .list-row")].map(r => { const [t, u] = r.querySelectorAll("input"); return u.value.trim() ? { text: t.value.trim(), url: u.value.trim() } : { text: t.value.trim() }; }).filter(s => s.text);
+      if (src.length) post.sources = src; else delete post.sources;
+      if ($("#pollQ")) { const kind = $("#pollKind").value;
+        post.poll = { kind, question: $("#pollQ").value.trim(), options: [...app.querySelectorAll("#optList .list-row")].map(r => { const [t, res] = r.querySelectorAll("input");
+          return kind === "quiz" ? { text: t.value.trim(), result: res.value.trim() } : { text: t.value.trim() }; }).filter(o => o.text) };
+      } else delete post.poll;
+      return post;
+    };
+    const saveLabel = () => { $("#save").textContent = pubFuture() ? "Schedule" : isNew || p.draft ? "Publish" : "Save changes"; };
+    $("#pubAt").oninput = saveLabel; saveLabel();
+    // Sources and poll answers: rows added and removed in place.
+    $("#addSrc").onclick = () => $("#srcList").insertAdjacentHTML("beforeend", srcRow({}));
+    const updOpts = () => { const n = app.querySelectorAll("#optList .list-row").length, a = $("#addOpt"); if (a) a.disabled = n >= 6; app.querySelectorAll("#optList [data-rmrow]").forEach(x => x.disabled = n <= 2); };
+    const drawPoll = poll => {
+      const box = $("#pollBox"); box.className = poll?.kind === "quiz" ? "quiz" : "";
+      box.innerHTML = !poll ? `<button class="btn small light" type="button" id="addPoll">+ Add a poll or quiz</button>` : `
+        <label>Kind</label><select id="pollKind"><option value="poll">Poll: readers vote and see the totals</option><option value="quiz" ${poll.kind === "quiz" ? "selected" : ""}>Quiz: each answer shows a result</option></select>
+        <label>Question</label><input id="pollQ" value="${esc(poll.question)}" placeholder="How often do you eat millets?">
+        <label>Answers <small>2 to 6</small></label><div id="optList">${poll.options.map(optRow).join("")}</div>
+        <div class="actions" style="margin-top:.4rem"><button class="btn small light" type="button" id="addOpt">+ Add answer</button><button class="btn small danger" type="button" id="rmPoll">Remove poll</button></div>`;
+      if (!poll) return $("#addPoll").onclick = () => drawPoll({ kind: "poll", question: "", options: [{}, {}] });
+      $("#pollKind").onchange = e => box.className = e.target.value === "quiz" ? "quiz" : "";
+      $("#addOpt").onclick = () => { $("#optList").insertAdjacentHTML("beforeend", optRow({})); updOpts(); };
+      $("#rmPoll").onclick = () => drawPoll(null);
+      updOpts();
+    };
+    drawPoll(p.poll);
+    $(".ed").addEventListener("click", e => { const b = e.target.closest("[data-rmrow]"); if (b) { b.closest(".list-row").remove(); updOpts(); } });
+    // SEO card: live count and checklist.
+    const seoCheck = () => {
+      const n = $("#seo").value.trim().length, tl = $("#title").value.trim().length, words = ($("#body").value.match(/\S+/g) || []).length, good = n >= 120 && n <= 160;
+      $("#seoN").textContent = n + " / 160"; $("#seoN").className = "count " + (good ? "ok" : "no");
+      const it = (ok, text) => `<li class="${ok ? "ok" : "no"}">${text}</li>`;
+      $("#seoCk").innerHTML = it(tl >= 30 && tl <= 65, `Title 30-65 characters (now ${tl})`) + it(good, `Description 120-160 characters (now ${n})`) +
+        it(photo || p.image, "Has a photo") + it($("#imageAlt").value.trim(), "Photo has a description") + ($("#category").value === "Recipes" ? "" : it(words >= 300, `At least 300 words (now ${words})`));
+    };
+    $(".ed").addEventListener("input", seoCheck); $(".ed").addEventListener("change", seoCheck); seoCheck();
+    $("#seoAi").onclick = async () => {
+      const b = $("#seoAi"); b.disabled = true; b.textContent = "✦ writing…";
+      try {
+        const pic = photo?.data || (p.image ? await fetch(p.image).then(r => r.ok ? r.blob() : Promise.reject()).then(toJpeg).then(x => x.data).catch(() => null) : null);
+        const o = await ai(voice(site.settings.data.name) + " Now write only the search and accessibility text for the post.",
+          `Write "seo": a description for Google and link previews, 120 to 160 characters, plain and inviting, no quotes, emojis or hashtags. Write "imageAlt": one plain sentence describing ${pic ? "the attached photo" : "the post's photo; there is no photo, so give an empty string"}, for readers who can't see it.\n\nTitle: ${$("#title").value}\nSummary: ${$("#summary").value}\nStory: ${$("#body").value.slice(0, 6000)}`,
+          { type: "object", required: ["seo", "imageAlt"], properties: { seo: { type: "string" }, imageAlt: { type: "string" } } }, pic);
+        $("#seo").value = o.seo; if (o.imageAlt) $("#imageAlt").value = o.imageAlt; seoCheck();
+      } catch (e) { note("err", e.message); }
+      b.disabled = false; b.textContent = "✦ AI fill";
+    };
+    // Check my post: suggestions she applies one by one; the AI never rewrites the post.
+    $("#check").onclick = async () => {
+      const body = $("#body").value; if (!body.trim()) return note("err", "Write the story first.");
+      const b = $("#check"); b.disabled = true; b.textContent = "✦ Reading your post…";
+      try {
+        const o = await ai("You are a careful copy editor for Arogyaveda, a health and nutrition blog by a clinical nutrition student in India. You suggest; you never rewrite the post. Indian English spelling (colour, fibre) and Indian or Tamil food words are correct.",
+          `Title: ${$("#title").value}\n\nSummary: ${$("#summary").value}\n\nStory:\n${body}`, CHECK_SCHEMA);
+        const fixes = o.fixes.filter(f => f?.original && f.fix && f.original !== f.fix), notes = o.readability.filter(Boolean), titles = o.titles.filter(Boolean).slice(0, 3), claims = o.claims.filter(c => c?.claim);
+        const tick = html => `<label class="check" style="margin:.3rem 0;align-items:flex-start"><input type="checkbox" style="margin-top:.3rem">${html}</label>`;
+        $("#checkOut").innerHTML = `<h4>Spelling and grammar</h4>${fixes.length ? fixes.map((f, i) => `<div class="chk"><div><del>${esc(f.original)}</del> → <ins>${esc(f.fix)}</ins></div><button class="btn small" type="button" data-fix="${i}">Apply</button></div>`).join("") : `<p class="muted">No mistakes found.</p>`}
+          <h4>Easier to read</h4>${notes.length ? notes.map(n => tick(esc(n))).join("") : `<p class="muted">Reads well.</p>`}
+          <h4>Other titles</h4>${titles.map((x, i) => `<div class="chk"><div>${esc(x)} <span class="muted">(${x.length})</span></div><button class="btn small light" type="button" data-title="${i}">Use</button></div>`).join("")}
+          <h4>Claims to support</h4>${claims.length ? claims.map(c => tick(`<span><b>${esc(c.claim)}</b><br><span class="muted">${esc(c.why)} Add a source below, or a "talk to your doctor" line.</span></span>`)).join("") : `<p class="muted">Nothing needs a source.</p>`}`;
+        app.querySelectorAll("[data-fix]").forEach(x => {
+          const f = fixes[x.dataset.fix];
+          if (!$("#body").value.includes(f.original)) { x.disabled = true; x.textContent = "Not found"; }
+          x.onclick = () => { const el = $("#body"); if (!el.value.includes(f.original)) return note("err", "That text isn't in the story any more.");
+            el.value = el.value.replace(f.original, () => f.fix); el.dispatchEvent(new Event("input", { bubbles: true })); x.disabled = true; x.textContent = "Applied ✓"; };
+        });
+        app.querySelectorAll("[data-title]").forEach(x => x.onclick = () => { $("#title").value = titles[x.dataset.title]; $("#title").dispatchEvent(new Event("input", { bubbles: true })); });
+      } catch (e) { note("err", e.message); }
+      b.disabled = false; b.textContent = "✦ Check my post";
+    };
+    $("#preview").onclick = () => {
+      const post = build(); if (photo) post.image = photo.url;
+      try { localStorage.setItem("av-preview", JSON.stringify(post)); } catch { return note("err", "This post is too big to preview here; save it as a draft and preview again."); }
+      previewModal();
+    };
+    // Autosave: every few seconds the form goes to this browser's storage, until it's saved.
+    const base = JSON.stringify(build()), form = $(".ed");
+    const timer = setInterval(() => {
+      if (!document.body.contains(form)) return clearInterval(timer);
+      const cur = JSON.stringify(build()); if (cur !== base) localStorage.setItem(AKEY, JSON.stringify({ t: Date.now(), post: JSON.parse(cur) }));
+    }, 3000);
+    const kept = !restored && JSON.parse(localStorage.getItem(AKEY) || "null");
+    if (kept && JSON.stringify(kept.post) !== base) {
+      const m = $("#msg"); m.className = "msg info"; m.hidden = false;
+      m.innerHTML = `Restore unsaved changes from ${esc(new Date(kept.t).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }))}? <button class="btn small" id="rsY">Restore</button> <button class="btn small light" id="rsN">Discard</button>`;
+      $("#rsY").onclick = () => { clearInterval(timer); editor(index, brief, kept.post); };
+      $("#rsN").onclick = () => { localStorage.removeItem(AKEY); m.hidden = true; };
+    } else if (kept) localStorage.removeItem(AKEY);
+    const save = async draft => {
+      const yt = $("#yt").value.trim();
+      if (yt && !ytId(yt)) return note("err", "That YouTube link wasn't recognised.");
+      const post = build(), id = post.id;
+      if (draft) post.draft = true; else delete post.draft;
+      if (!post.title || !draft && !post.body) return note("err", draft ? "A draft needs at least a title." : "A post needs a title and a story.");
       if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) return note("err", "The web address can only use small letters, numbers and dashes.");
       if (isNew && site.posts.data.some(x => x.id === id)) return note("err", "Another post already uses this web address. Change it slightly.");
-      if (isNew) post.posted = new Date().toISOString().replace(/\.\d+Z$/, "Z");
-      const btn = $("#save"), status = $("#status"); btn.disabled = true;
+      if ((post.sources || []).some(s => s.url && !/^https?:\/\/\S+$/.test(s.url))) return note("err", "A source link must start with https://");
+      if (post.poll && (!post.poll.question || post.poll.options.length < 2 || post.poll.options.length > 6)) return note("err", "The poll needs a question and 2 to 6 answers (or remove it).");
+      if (isNew || (P[index] && P[index].draft && !draft)) post.posted = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+      const btns = [$("#save"), $("#saveDraft")], status = $("#status"); btns.forEach(x => x.disabled = true);
       try {
         // media first, so the post never points at a file that isn't there yet
         const stamp = Date.now().toString(36);
@@ -685,10 +847,81 @@
         const file = site.posts, at = file.data.findIndex(x => x.id === id);
         if (at >= 0 && isNew) throw new Error("Another post already uses this web address. Change it slightly.");
         if (at >= 0) file.data[at] = post; else file.data.unshift(post);
-        await writeData("posts.js", "POSTS", file, (isNew ? "New post: " : "Edit post: ") + post.title);
+        await writeData("posts.js", "POSTS", file, (draft ? "Draft: " : post.publishAt ? "Schedule post: " : isNew || p.draft ? "New post: " : "Edit post: ") + post.title);
+        localStorage.removeItem(AKEY); clearInterval(timer);
         await loadSite(); postsList();
-        note("ok", isNew ? `Published! The website shows it in a few minutes${post.share === false ? "." : ", then it's shared to social media. Connections shows the progress."}` : "Saved. The website updates in a few minutes. (Posts already on social media aren't changed there.)");
-      } catch (e) { btn.disabled = false; status.textContent = ""; note("err", e.message); }
+        note("ok", draft ? "Draft saved. It isn't on the website until you publish it." : post.publishAt ? `Scheduled. It goes live by itself on ${shortDate(post.publishAt)}.` :
+          isNew || p.draft ? `Published! The website shows it in a few minutes${post.share === false ? "." : ", then it's shared to social media. Connections shows the progress."}` : "Saved. The website updates in a few minutes. (Posts already on social media aren't changed there.)");
+      } catch (e) { btns.forEach(x => x.disabled = false); status.textContent = ""; note("err", e.message); }
+    };
+    $("#save").onclick = () => save(false);
+    $("#saveDraft").onclick = () => save(true);
+  }
+  const srcRow = s => `<div class="list-row src"><input value="${esc(s.text)}" placeholder="WHO, Healthy diet fact sheet, 2020" aria-label="Source"><input type="url" value="${esc(s.url)}" placeholder="https://… (optional)" aria-label="Source link"><button class="btn small danger" type="button" data-rmrow title="Remove">✕</button></div>`;
+  const optRow = o => `<div class="list-row opt"><input value="${esc(o.text)}" placeholder="Answer" aria-label="Answer"><input class="res" value="${esc(o.result)}" placeholder="Result shown for this answer" aria-label="Result"><button class="btn small danger" type="button" data-rmrow title="Remove">✕</button></div>`;
+  const CHECK_SCHEMA = { type: "object", required: ["fixes", "readability", "titles", "claims"], properties: {
+    fixes: { type: "array", description: "Spelling and grammar mistakes only. original: the wrong words copied exactly from the story, just enough to find them; fix: those same words corrected.", items: { type: "object", properties: { original: { type: "string" }, fix: { type: "string" } } } },
+    readability: { type: "array", items: { type: "string" }, description: "Up to 5 short, specific notes on making it easier to read (long sentences, jargon, order). Notes only, no rewritten text." },
+    titles: { type: "array", items: { type: "string" }, description: "Exactly 3 alternative titles, 30-65 characters each." },
+    claims: { type: "array", description: "Health or nutrition claims in the story that need a source or a 'talk to your doctor' note.", items: { type: "object", properties: { claim: { type: "string" }, why: { type: "string" } } } } } };
+  // Preview: the site's #/preview page reads localStorage["av-preview"]; shown at phone and computer width.
+  function previewModal() {
+    const m = document.createElement("div"); m.className = "modal";
+    m.innerHTML = `<div class="modal-in" role="dialog" aria-label="Preview"><div class="modal-h"><div class="chips"><button class="chip on" data-pv="0">📱 Phone</button><button class="chip" data-pv="1">💻 Computer</button></div><button class="btn small light" data-pvx>✕ Close</button></div>
+      <div class="pvbox"><div><iframe title="Phone preview" src="index.html#/preview"></iframe></div><div hidden><iframe title="Computer preview" src="index.html#/preview"></iframe></div></div></div>`;
+    document.body.append(m); document.body.style.overflow = "hidden";
+    const box = m.querySelector(".pvbox"), wraps = [...box.children], W = [375, 1024];
+    const fit = () => wraps.forEach((w, i) => { const f = w.firstElementChild, k = Math.min(1, (box.clientWidth - 26) / W[i]), h = (box.clientHeight - 26) / k;
+      Object.assign(f.style, { width: W[i] + "px", height: h + "px", transform: `scale(${k})` }); Object.assign(w.style, { width: W[i] * k + "px", height: h * k + "px" }); });
+    const close = () => { m.remove(); document.body.style.overflow = ""; removeEventListener("resize", fit); removeEventListener("keydown", esc_); };
+    const esc_ = e => e.key === "Escape" && close();
+    m.querySelectorAll("[data-pv]").forEach(b => b.onclick = () => { wraps.forEach((w, i) => w.hidden = i !== +b.dataset.pv); m.querySelectorAll("[data-pv]").forEach(x => x.classList.toggle("on", x === b)); });
+    m.querySelector("[data-pvx]").onclick = close; m.onclick = e => e.target === m && close();
+    addEventListener("resize", fit); addEventListener("keydown", esc_); fit();
+  }
+
+  // ----- Calendar: posts by day (India time), and AI ideas for the month -----
+  let calMonth = today().slice(0, 7);   // "YYYY-MM"
+  const IDEAS_SCHEMA = { type: "object", required: ["ideas"], properties: { ideas: { type: "array", description: "About 8 post ideas spread over the month.",
+    items: { type: "object", properties: { date: { type: "string", description: "YYYY-MM-DD in that month" }, title: { type: "string" }, category: { type: "string", enum: CATS }, why: { type: "string", description: "One sentence: the festival, season or health day it ties in with." } } } } } };
+  function calendar() {
+    const P = site.posts.data, [y, mo] = calMonth.split("-").map(Number);
+    const days = new Date(Date.UTC(y, mo, 0)).getUTCDate(), lead = (new Date(Date.UTC(y, mo - 1, 1)).getUTCDay() + 6) % 7;   // Monday first
+    const name = new Date(Date.UTC(y, mo - 1, 1)).toLocaleString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+    const byDay = {}; P.forEach((p, i) => { const d = p.publishAt ? istDate(p.publishAt).slice(0, 10) : p.date; (byDay[d] = byDay[d] || []).push([p, i]); });
+    const LABEL = { pub: "Published", sched: "Scheduled", draft: "Draft" };
+    const cells = [...Array(lead).fill(`<div class="cal-d out"></div>`)];
+    for (let d = 1; d <= days; d++) {
+      const key = `${calMonth}-${String(d).padStart(2, "0")}`, list = byDay[key] || [];
+      const wd = new Date(Date.UTC(y, mo - 1, d)).toLocaleString("en-IN", { weekday: "short", timeZone: "UTC" });
+      cells.push(`<div class="cal-d${list.length ? "" : " none"}${key === today() ? " today" : ""}"><div class="cal-n">${d}<i> ${wd}</i></div>${list.map(([p, i]) =>
+        `<button class="cal-p ${status(p)}" data-edit="${i}" title="${LABEL[status(p)]}: ${esc(p.title)}">${status(p) === "draft" ? "✎ " : status(p) === "sched" ? "⏰ " : ""}${esc(p.title)}</button>`).join("")}</div>`);
+    }
+    app.innerHTML = `<div id="msg" class="msg" hidden></div>
+      <div class="phead"><div><h1>Calendar</h1><p class="muted">What's out, what's scheduled and what's still a draft. Tap a post to open it.</p></div>
+        <button class="btn gold" id="ideas" ${server.ai ? "" : "disabled"}>✦ Suggest ideas for this month</button></div>
+      <div class="card"><div class="cal-h"><button class="btn small light" id="prev" aria-label="Previous month">←</button><h2>${esc(name)}</h2><button class="btn small light" id="next" aria-label="Next month">→</button>
+        <span class="chips" style="margin-left:auto"><span class="cal-p pub" style="width:auto">Published</span><span class="cal-p sched" style="width:auto">⏰ Scheduled</span><span class="cal-p draft" style="width:auto">✎ Draft</span></span></div>
+        <div class="cal">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<div class="cal-w">${d}</div>`).join("")}${cells.join("")}</div>
+        ${Object.keys(byDay).some(k => k.startsWith(calMonth)) ? "" : `<p class="muted">Nothing this month yet.</p>`}</div>
+      <div id="ideaOut"></div>`;
+    const go = n => { const d = new Date(Date.UTC(y, mo - 1 + n, 1)); calMonth = d.toISOString().slice(0, 7); calendar(); };
+    $("#prev").onclick = () => go(-1); $("#next").onclick = () => go(1);
+    const open = (i, brief, date) => { document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "posts")); tab = "posts"; editor(i, brief); if (date) $("#date").value = date; scrollTo(0, 0); };
+    app.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => open(+b.dataset.edit));
+    $("#ideas").onclick = async () => {
+      const b = $("#ideas"); b.disabled = true; b.textContent = "✦ Thinking…";
+      try {
+        const have = P.filter(p => (p.publishAt ? istDate(p.publishAt) : p.date).startsWith(calMonth)).map(p => p.title);
+        const o = await ai(voice(site.settings.data.name) + " You plan her posting calendar.",
+          `Suggest about 8 blog post ideas for ${name}, each on a fitting date in that month: Indian festivals and their foods, the season and weather in Tamil Nadu and India, and World Health Days (for example World Diabetes Day, World Mental Health Day) that fall in it. Only real dates you are sure of. Mix the sections: ${CATS.join(", ")}.${have.length ? " Already planned this month: " + have.join("; ") + "." : ""}`, IDEAS_SCHEMA);
+        const ideas = o.ideas.filter(x => x?.title).sort((a, b) => String(a.date).localeCompare(b.date));
+        $("#ideaOut").innerHTML = `<div class="card ai"><h3>Ideas for ${esc(name)}</h3>${ideas.map((x, i) => `<div class="chk"><div><span class="pmeta"><b>${esc(x.category || "")}</b> · ${esc(x.date || "")}</span><br><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why || "")}</span></div><button class="btn small gold" data-write="${i}">✦ Write this</button></div>`).join("")}</div>`;
+        app.querySelectorAll("[data-write]").forEach(w => w.onclick = () => { const x = ideas[w.dataset.write];
+          open(null, `Post idea: ${x.title}\nWhy now: ${x.why || ""}\nSection: ${x.category || ""}\n\nMy notes:\n`, /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date : ""); });
+        $("#ideaOut").scrollIntoView({ behavior: "smooth" });
+      } catch (e) { note("err", e.message); }
+      b.disabled = false; b.textContent = "✦ Suggest ideas for this month";
     };
   }
 
@@ -711,9 +944,11 @@
   function settingsForm() {
     const S = structuredClone(site.settings.data), A = S.about = S.about || {}, so = S.social = S.social || {}, N = S.newsletter = S.newsletter || {}, C = S.contact = S.contact || {};
     A.training = A.training || []; A.focus = A.focus || []; const SER = S.series = S.series || [];
+    const LM = S.leadMagnet = S.leadMagnet || {}, CO = S.consult = S.consult || {}; CO.services = CO.services || [];
     const iconSel = v => `<select>${ICONS.map(i => `<option ${i === v ? "selected" : ""}>${i}</option>`).join("")}</select>`;
     const SECS = [["s-name", "👤", "Name and text"], ["s-about", "📖", "About page"], ["s-series", "📚", "Series"], ["s-sessions", "📅", "Sessions"],
-      ["s-contact", "✉️", "Contact"], ["s-social", "🔗", "Social media"], ["s-news", "📰", "Newsletter"]];
+      ["s-contact", "✉️", "Contact"], ["s-social", "🔗", "Social media"], ["s-news", "📰", "Newsletter"],
+      ["s-lead", "🎁", "Free download"], ["s-consult", "🩺", "Consultations"]];
     const sec = (i, sub) => { const [id, icon, title] = SECS[i]; return `<div class="sec-h" id="${id}"><span class="sec-i">${icon}</span><div><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}</div></div>`; };
     const draw = () => {
       app.innerHTML = `<div id="msg" class="msg" hidden></div>
@@ -768,11 +1003,27 @@
       <div class="card">${sec(6, "The sign-up box in the footer and the first-visit card.")}
         <label>Heading</label><input data-k="newsletter.heading" value="${esc(N.heading)}">
         <label>Text</label><input data-k="newsletter.text" value="${esc(N.text)}">
+        <label class="check"><input type="checkbox" id="digest" ${N.digest ? "checked" : ""}>Weekly digest email: every Sunday at 9 am, subscribers get the week's new stories</label>
+        <div class="actions" style="margin-top:.5rem"><button class="btn small light" id="sendDigest" type="button">✉ Send digest now</button></div>
         <details class="recipe"><summary>⚙️ Connection <small>set once (SETUP.md, "Newsletter")</small></summary>
         <div class="row">
           <div><label>Supabase project URL</label><input data-k="newsletter.supabaseUrl" value="${esc(N.supabaseUrl)}" placeholder="https://xxxx.supabase.co"></div>
           <div><label>Supabase anon (public) key</label><input data-k="newsletter.supabaseAnonKey" value="${esc(N.supabaseAnonKey)}"></div>
         </div></details>
+      </div>
+      <div class="card">${sec(7, "A free PDF for subscribing. The sign-up boxes then say “Subscribe and get the free …”, and the welcome email has the link.")}
+        <label>Title</label><input data-k="leadMagnet.title" value="${esc(LM.title)}" placeholder="7-day Indian gut-health meal plan">
+        <label>Short description</label><textarea data-k="leadMagnet.blurb" style="min-height:4rem">${esc(LM.blurb)}</textarea>
+        ${LM.file ? `<p>Current file: <a href="${esc(LM.file)}" target="_blank" rel="noopener">${esc(LM.file)}</a> <button class="btn small danger" id="lmRm" type="button">Remove</button></p>` : ""}
+        ${dropzone("lmFile", "📄", LM.file ? "Replace the PDF" : "Upload the PDF", "Drop or tap · PDF up to 20 MB", "application/pdf")}<div class="minfo" id="lmStatus"></div>
+      </div>
+      <div class="card">${sec(8, "A booking page on the site (#/book) where readers ask for a consultation. Requests arrive under Audience.")}
+        <label class="check"><input type="checkbox" id="coOn" ${CO.on ? "checked" : ""}>Show the consultations page</label>
+        <label>Intro</label><textarea data-k="consult.intro" style="min-height:4rem">${esc(CO.intro)}</textarea>
+        <label>Services <small>name, minutes, price</small></label>
+        <div id="services">${CO.services.map((x, i) => `<div class="list-row" data-i="${i}"><input value="${esc(x.name)}" placeholder="First consultation" aria-label="Service"><input type="number" min="5" max="600" value="${esc(x.minutes)}" placeholder="Minutes" aria-label="Minutes"><input value="${esc(x.price)}" placeholder="₹800" aria-label="Price"><button class="btn small danger" data-rm-svc title="Remove">✕</button></div>`).join("")}</div>
+        <button class="btn small light" id="addSvc" type="button">+ Add service</button>
+        <label>Payment link <small>optional, such as a Razorpay payment page</small></label><input data-k="consult.payLink" value="${esc(CO.payLink)}" placeholder="https://rzp.io/l/…">
       </div>
       </div></div>
       <div class="savebar"><span class="muted" id="status">Changes go live on the website a few minutes after saving.</span><button class="btn" id="save">Save settings</button></div>`;
@@ -786,6 +1037,29 @@
       app.querySelectorAll("[data-rm-s]").forEach(b => b.onclick = () => { collect(); SER.splice(+b.dataset.rmS, 1); draw(); });
       app.querySelectorAll("[data-add]").forEach(b => b.onclick = () => { collect(); A[b.dataset.add].push(b.dataset.add === "training" ? { title: "", place: "", icon: "cap" } : { label: "", icon: "heart" }); draw(); });
       app.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { collect(); A[b.dataset.rm].splice(+b.closest("[data-i]").dataset.i, 1); draw(); });
+      wireDrops();
+      $("#addSvc").onclick = () => { collect(); CO.services.push({ name: "", minutes: "", price: "" }); draw(); };
+      app.querySelectorAll("[data-rm-svc]").forEach(b => b.onclick = () => { b.closest("[data-i]").remove(); collect(); draw(); });
+      if ($("#lmRm")) $("#lmRm").onclick = () => { collect(); delete LM.file; draw(); note("info", "Removed from the site once you save. (The file stays in the repository.)"); };
+      $("#lmFile").onchange = async e => {
+        const f = e.target.files[0]; if (!f) return;
+        if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") return note("err", "Choose a PDF file.");
+        if (f.size > 20 * 1048576) return note("err", "That PDF is over 20 MB. Make it smaller first.");
+        collect();
+        const path = `downloads/${slug(LM.title || f.name.replace(/\.pdf$/i, "")) || "download"}.pdf`;
+        $("#lmStatus").textContent = "Uploading…";
+        try {
+          const old = await readFile(path);
+          await writeFile(path, await readB64(f), "Free download: " + (LM.title || f.name), old?.sha);
+          LM.file = path; draw(); note("ok", "Uploaded. Press Save settings to put it on the site.");
+        } catch (err) { $("#lmStatus").textContent = ""; note("err", err.message); }
+      };
+      $("#sendDigest").onclick = async e => {
+        if (!confirm("Email this week's digest to all subscribers now?")) return;
+        e.target.disabled = true;
+        try { await sendEmail("digest", ""); note("ok", "The digest is on its way. It takes a few minutes; the Dashboard shows when it's sent."); } catch (err) { note("err", err.message); }
+        e.target.disabled = false;
+      };
       $("#save").onclick = save;
     };
     const collect = () => {
@@ -794,6 +1068,9 @@
       C.whatsapp = $("#wa").checked;
       S.series = [...app.querySelectorAll("#series [data-i]")].map(r => { const [n, i] = r.querySelectorAll("input"); return { name: n.value.trim(), intro: i.value.trim(), ai: r.querySelector("textarea").value.trim() }; }).filter(x => x.name);
       SER.splice(0, SER.length, ...S.series); S.series = SER;
+      if ($("#digest").checked) N.digest = true; else delete N.digest;
+      CO.on = $("#coOn").checked;
+      CO.services = [...app.querySelectorAll("#services [data-i]")].map(r => { const [n, m, pr] = r.querySelectorAll("input"); return { name: n.value.trim(), minutes: +m.value || "", price: pr.value.trim() }; }).filter(x => x.name);
       A.focus = [...app.querySelectorAll("#focus [data-i]")].map(r => ({ label: r.querySelector("input").value.trim(), icon: r.querySelector("select").value })).filter(f => f.label);
     };
     async function save() {
@@ -803,6 +1080,10 @@
       if (!S.name) return note("err", "The name can't be empty.");
       if (S.booking && !/^https:\/\/[^\s]+$/.test(S.booking)) return note("err", "The booking link must start with https://");
       if (C.email && !/^[^@\s]+@[^@\s]+\.\w+$/.test(C.email)) return note("err", "That email address doesn't look right.");
+      if (CO.payLink && !/^https:\/\/[^\s]+$/.test(CO.payLink)) return note("err", "The payment link must start with https://");
+      if (LM.file && !LM.title) return note("err", "Give the free download a title.");
+      if (!LM.title && !LM.blurb && !LM.file) delete S.leadMagnet;
+      if (!CO.on && !CO.intro && !CO.payLink && !CO.services.length) delete S.consult;
       if (C.phone && C.phone.replace(/\D/g, "").length < 8) return note("err", "Put the full phone number, with the country code.");
       $("#save").disabled = true; $("#status").textContent = "Saving…";
       try {
@@ -859,6 +1140,10 @@
     const get = q => sbFetch(q);
     const [r, rq, rs] = await Promise.all([get("subscribers?select=id,email,created_at&order=created_at.desc"),
       get("questions?select=id,name,email,question,answered,reply,replied_at,created_at&order=created_at.desc"), get("post_stats?select=post,kind,n")]);
+    // Tables from the newer database update: null when it hasn't been run yet (Supabase answers 404 or 400).
+    const opt = async q => { const x = await sbFetch(q); return x?.ok ? x.json() : null; };
+    const [comments, bookings, visits, times, subSrc] = await Promise.all([opt("comments?select=*&order=created_at.desc"), opt("bookings?select=*&order=created_at.desc"),
+      opt("visits?select=post,source,n"), opt("visit_times?select=dow,hour,n"), opt("subscribers?select=source")]);
     if (!r) return signInCard("Audience", subscribers);
     const list = r.ok ? await r.json() : [], qs = rq?.ok ? await rq.json() : [], stats = rs?.ok ? await rs.json() : [];
     const week = list.filter(s => Date.now() - new Date(s.created_at) < 7 * 864e5).length;
@@ -868,6 +1153,24 @@
     const ranked = Object.entries(byPost).sort((a, b) => b[1].view - a[1].view);
     const open = qs.filter(q => !q.answered);
     const views = ranked.reduce((a, [, v]) => a + v.view, 0), helped = ranked.reduce((a, [, v]) => a + v.helped, 0), top = ranked[0]?.[1].view || 1;
+    const need = `<p class="msg info" style="margin:.4rem 0 0">Run the database update (Setup › Database) to switch this on.</p>`;
+    const bars = rows => { const max = rows[0]?.[1] || 1; return rows.map(([k, n]) => `<div class="bar"><div class="bar-t"><span>${esc(k)}</span><b>${n}</b></div><div class="bar-b"><i style="width:${Math.max(3, n / max * 100)}%"></i></div></div>`).join(""); };
+    const sum = (rows, key) => Object.entries(rows.reduce((a, x) => (a[key(x)] = (a[key(x)] || 0) + (x.n ?? 1), a), {})).sort((a, b) => b[1] - a[1]);
+    const SRC = { home: "Home page", popup: "First-visit card", "": "Before sources were counted" };
+    const cmt = comments && [...comments.filter(c => !c.approved), ...comments.filter(c => c.approved)];
+    const cCard = c => `<div class="qcard"><div class="qhead"><span class="mav" style="background:#2e5a45">${esc((c.name || "?")[0].toUpperCase())}</span><div><b>${esc(c.name || "Someone")}</b> on <a href="./#/post/${esc(c.post)}" target="_blank" rel="noopener">${esc(titles[c.post] || c.post)}</a><br><span class="muted">${esc(when(c.created_at))}</span></div>
+        <span class="tag ${c.approved ? "" : "warn"}">${c.approved ? "approved" : "waiting"}</span></div><p class="qtext">${esc(c.body)}</p>${c.reply ? `<p class="muted" style="margin:.4rem 0 0">↳ Your reply: ${esc(c.reply)}</p>` : ""}
+        <div class="qact">${c.approved ? "" : `<button class="btn small" data-capp="${esc(c.id)}">✓ Approve</button>`}<button class="btn small light" data-crep="${esc(c.id)}">↩ ${c.reply ? "Edit reply" : "Reply"}</button><button class="btn small danger" data-cdel="${esc(c.id)}" title="Delete">🗑</button></div></div>`;
+    const BST = ["new", "confirmed", "done", "cancelled"];
+    const bCard = b => `<div class="qcard${b.status === "cancelled" || b.status === "done" ? " done" : ""}" data-bst="${esc(b.status || "new")}"><div class="qhead"><span class="mav" style="background:#a8844f">${esc((b.name || "?")[0].toUpperCase())}</span><div><b>${esc(b.name || "Someone")}</b>${b.service ? " · " + esc(b.service) : ""}<br><span class="muted">${esc(when(b.created_at))}${b.preferred ? " · prefers " + esc(b.preferred) : ""}</span></div><span class="tag ${(b.status || "new") === "new" ? "warn" : ""}">${esc(b.status || "new")}</span></div>
+        <p class="qtext">${b.email ? `<a href="mailto:${esc(b.email)}?subject=${encodeURIComponent("Your Arogyaveda consultation")}">✉ ${esc(b.email)}</a>` : ""}${b.phone ? ` · <a href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}">${esc(b.phone)}</a>` : ""}${b.message ? "\n" + esc(b.message) : ""}</p>
+        <div class="qact">${BST.map(s => `<button class="chip${s === (b.status || "new") ? " on" : ""}" data-bset="${esc(b.id)}" data-v="${s}">${s}</button>`).join("")}<button class="btn small danger" data-bdel="${esc(b.id)}" title="Delete">🗑</button></div></div>`;
+    const grid = Array.from({ length: 7 }, () => Array(24).fill(0)); (times || []).forEach(x => { if (grid[x.dow] && x.hour >= 0 && x.hour < 24) grid[x.dow][x.hour] += x.n; });
+    const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], hmax = Math.max(0, ...grid.flat());
+    let best = [0, 0]; grid.forEach((row, d) => row.forEach((n, h) => { if (n > grid[best[0]][best[1]]) best = [d, h]; }));
+    const hour = h => new Date(2000, 0, 1, h).toLocaleString("en-IN", { hour: "numeric", hour12: true });
+    const heat = `<div class="heat" role="img" aria-label="Visits by weekday and hour"><span></span>${Array.from({ length: 24 }, (_, h) => `<span>${h % 6 ? "" : h}</span>`).join("")}
+      ${[1, 2, 3, 4, 5, 6, 0].map(d => `<span>${DAYS[d].slice(0, 3)}</span>${grid[d].map((n, h) => `<i title="${DAYS[d]} ${hour(h)}: ${n}" style="${n ? `background:rgba(46,90,69,${(.12 + .88 * n / hmax).toFixed(2)})` : ""}"></i>`).join("")}`).join("")}</div>`;
     const kpi = (icon, n, label, sub) => `<div class="kpi"><span class="kpi-i">${icon}</span><div><div class="stat">${n}</div><div class="muted">${label}</div>${sub ? `<small>${sub}</small>` : ""}</div></div>`;
     app.innerHTML = `<div id="msg" class="msg" ${r.ok ? "hidden" : ""}>${r.ok ? "" : "Couldn't load the list (error " + r.status + "). Was tools/database.sql run in Supabase?"}</div>
       <div class="phead"><div><h1>Audience</h1><p class="muted">Your readers: subscribers, their questions, and the stories they read most.</p></div>
@@ -881,6 +1184,13 @@
             <p class="qtext">${esc(q.question)}</p>${q.replied_at ? `<p class="muted" style="margin:.3rem 0 0">✉ Replied ${esc(when(q.replied_at))}</p>` : ""}
             <div class="qact"><button class="btn small gold" data-qpost="${esc(q.id)}">✦ Write a post</button>${q.email ? `<button class="btn small" data-qreply="${esc(q.id)}">✉ Reply by email</button>` : ""}<button class="btn small light" data-qdone="${esc(q.id)}" data-v="${!q.answered}">${q.answered ? "Reopen" : "✓ Answered"}</button><button class="btn small danger" data-qdel="${esc(q.id)}" title="Delete">🗑</button></div></div>`).join("")
             : `<p class="muted">No questions yet. The Ask page is at <a href="./#/ask" target="_blank">#/ask</a>.</p>`}
+        </div>
+        <div class="card"><div class="sec-h"><span class="sec-i">🗨</span><div><h2>Comments</h2><p class="muted">Readers' comments show on the story only after you approve them.</p></div></div>
+          ${!cmt ? need : cmt.length ? `<h3 style="margin-top:.6rem">Waiting for you (${cmt.filter(c => !c.approved).length})</h3>${cmt.filter(c => !c.approved).map(cCard).join("") || `<p class="muted">Nothing waiting.</p>`}
+            ${cmt.some(c => c.approved) ? `<h3 style="margin-top:1.2rem">Approved</h3>${cmt.filter(c => c.approved).map(cCard).join("")}` : ""}` : `<p class="muted">No comments yet.</p>`}
+        </div>
+        <div class="card"><div class="sec-h"><span class="sec-i">🩺</span><div><h2>Bookings</h2><p class="muted">Consultation requests from the booking page. Reply by email, then mark them.</p></div></div>
+          ${!bookings ? need : bookings.length ? `<div class="chips">${["all", ...BST].map(s => `<button class="chip${s === "all" ? " on" : ""}" data-bf="${s}">${s} (${s === "all" ? bookings.length : bookings.filter(b => (b.status || "new") === s).length})</button>`).join("")}</div>${bookings.map(bCard).join("")}` : `<p class="muted">No bookings yet.</p>`}
         </div></div>
         <div>
         <div class="card"><div class="sec-h"><span class="sec-i">📈</span><div><h2>Most-read stories</h2><p class="muted">Counted once per reader visit; no personal data.</p></div></div>
@@ -891,7 +1201,12 @@
           <div class="actions" style="margin:0 0 .8rem"><button class="btn small" id="csv">⬇ CSV</button><button class="btn small light" id="copy">Copy all emails</button></div>
           ${list.length ? `<input id="sq" type="search" placeholder="Search subscribers" style="margin-bottom:.5rem"><div id="slist">${list.map(s => `<div class="srow" data-e="${esc(s.email.toLowerCase())}"><span class="mav" style="background:#a8844f">${esc(s.email[0].toUpperCase())}</span><div><b>${esc(s.email)}</b><br><span class="muted">joined ${esc(when(s.created_at))}</span></div><button class="btn small danger" data-rm="${esc(s.id)}" title="Remove">✕</button></div>`).join("")}</div>`
             : `<p class="muted">No subscribers yet.</p>`}
-        </div></div></div>`;
+        </div></div></div>
+      <div class="card"><div class="sec-h"><span class="sec-i">📊</span><div><h2>Where readers come from</h2><p class="muted">Counted per page view, without personal data. Times are India time.</p></div></div>
+        <div class="aud"><div><h3>Views by source</h3>${!visits ? need : visits.length ? bars(sum(visits, v => v.source || "direct")) : `<p class="muted">No visits counted yet.</p>`}</div>
+          <div><h3>Subscribers by where they signed up</h3>${!subSrc ? need : subSrc.length ? bars(sum(subSrc, s => SRC[s.source || ""] || titles[s.source] || s.source)) : `<p class="muted">No subscribers yet.</p>`}</div></div>
+        <h3 style="margin-top:1.2rem">Best times</h3>${!times ? need : hmax ? `<p>Most readers visit on <b>${DAYS[best[0]]}</b> around <b>${hour(best[1])}</b>.</p>${heat}` : `<p class="muted">No visits counted yet.</p>`}
+      </div>`;
     const sq = $("#sq"); if (sq) sq.oninput = () => app.querySelectorAll(".srow").forEach(r => r.hidden = !r.dataset.e.includes(sq.value.trim().toLowerCase()));
     const qById = Object.fromEntries(qs.map(q => [String(q.id), q]));
     app.querySelectorAll("[data-qpost]").forEach(b => b.onclick = () => { tab = "posts"; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === "posts")); editor(null, "A reader asked: " + qById[b.dataset.qpost].question + "\n\nMy answer, in notes:\n"); });
@@ -921,6 +1236,19 @@
       const d = await sbFetch("questions?id=eq." + encodeURIComponent(b.dataset.qdel), { method: "DELETE" });
       d?.ok ? subscribers() : note("err", "Couldn't delete (error " + d?.status + ").");
     });
+    const patch = (table, id, body) => sbFetch(table + "?id=eq." + encodeURIComponent(id), { method: body ? "PATCH" : "DELETE", ...(body ? { body: JSON.stringify(body) } : {}) })
+      .then(d => d?.ok ? subscribers() : note("err", "Couldn't update (error " + d?.status + ")."));
+    app.querySelectorAll("[data-capp]").forEach(b => b.onclick = () => { b.disabled = true; patch("comments", b.dataset.capp, { approved: true }); });
+    app.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => confirm("Delete this comment? This can't be undone.") && patch("comments", b.dataset.cdel));
+    app.querySelectorAll("[data-crep]").forEach(b => b.onclick = () => {
+      const c = cmt.find(x => String(x.id) === b.dataset.crep); b.disabled = true;
+      b.closest(".qcard").insertAdjacentHTML("beforeend", `<div><label>Your reply <small>shown under the comment on the story</small></label><textarea style="min-height:4rem">${esc(c.reply || "")}</textarea><div class="actions" style="margin-top:.5rem"><button class="btn small">Save reply</button></div></div>`);
+      const box = b.closest(".qcard").lastElementChild;
+      box.querySelector("button").onclick = e => { e.target.disabled = true; patch("comments", c.id, { reply: box.querySelector("textarea").value.trim() || null }); };
+    });
+    app.querySelectorAll("[data-bset]").forEach(b => b.onclick = () => patch("bookings", b.dataset.bset, { status: b.dataset.v }));
+    app.querySelectorAll("[data-bdel]").forEach(b => b.onclick = () => confirm("Delete this booking? This can't be undone.") && patch("bookings", b.dataset.bdel));
+    app.querySelectorAll("[data-bf]").forEach(b => b.onclick = () => { app.querySelectorAll("[data-bf]").forEach(x => x.classList.toggle("on", x === b)); app.querySelectorAll("[data-bst]").forEach(c => c.hidden = b.dataset.bf !== "all" && c.dataset.bst !== b.dataset.bf); });
     $("#csv").onclick = () => {
       const csv = "email,joined\n" + list.map(s => `"${s.email.replace(/"/g, '""')}",${s.created_at}`).join("\n");
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "arogyaveda-subscribers.csv"; a.click();

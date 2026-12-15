@@ -1,7 +1,8 @@
 // Every email the site sends, all in the Arogyaveda look, through the ganaverse server (Resend), from arogyaveda@ganaverse.com:
 //   newsletter  one story to all subscribers (console: Posts > Email)
 //   reply       her answer to a reader's question (console: Audience > Reply by email)
-//   welcome     a welcome note to each new subscriber (runs on a schedule)
+//   welcome     a welcome note to each new subscriber (runs on a schedule), with her free download if she has one
+//   digest      the week's new stories in one email (Sundays, when Site settings > Newsletter > weekly digest is on)
 // Only ids are passed in (the repository's run log is public); addresses and texts are read from her
 // database with the service key. Newsletters already sent are recorded in tools/newsletter-sent.json
 // (no addresses), so a story goes out once unless "force" is chosen.
@@ -66,12 +67,22 @@ export function newsletterEmail(post, settings, site, token) {
     text: `${post.title}\n\n${post.summary}\n\nRead the story: ${story}\n\nWith care,\n${settings.name}\n\nUnsubscribe: ${unsub}` };
 }
 export function welcomeEmail(settings, site, token) {
-  const unsub = `${site}/#/unsubscribe/${token}`;
+  const unsub = `${site}/#/unsubscribe/${token}`, gift = (settings.leadMagnet || {}).file ? settings.leadMagnet : null;
   const body = kicker("Welcome") + h1("Thank you for joining Arogyaveda") +
     paras(`I'm so glad you're here. Arogyaveda is where I share what I'm learning about nutrition, the gut and the mind, rooted in Indian kitchens and grounded in evidence.\n\nYou'll get one gentle email when there's a new story. In the meantime, the free tools are a nice place to start: build a balanced Indian plate, check your protein needs, or try a 7-day gut, sleep or sugar reset.`) +
+    (gift ? paras(`As promised, here is your free ${gift.title}.`) + `<p style="margin:0 0 22px">${button(abs(site, gift.file), "Download " + gift.title)}</p>` : "") +
     `<p style="margin:8px 0 0">${button(site + "/#/tools", "Explore the tools")}</p>`;
   return { subject: "Welcome to Arogyaveda", html: layout({ site, settings, preheader: "One gentle email when there's something new.", body, unsub }), unsub,
-    text: `Thank you for joining Arogyaveda.\n\nYou'll get one gentle email when there's a new story. Explore the free tools: ${site}/#/tools\n\nWith care,\n${settings.name}\n\nUnsubscribe: ${unsub}` };
+    text: `Thank you for joining Arogyaveda.\n\nYou'll get one gentle email when there's a new story.${gift ? ` Your free ${gift.title}: ${abs(site, gift.file)}` : ""} Explore the free tools: ${site}/#/tools\n\nWith care,\n${settings.name}\n\nUnsubscribe: ${unsub}` };
+}
+export function digestEmail(list, settings, site, token) {
+  const unsub = `${site}/#/unsubscribe/${token}`, url = p => `${site}/stories/${encodeURIComponent(p.id)}.html?utm_source=email`;
+  const item = p => `<tr><td style="padding:0 0 22px">` + (p.image ? `<img src="${esc(abs(site, p.image))}" width="544" alt="${esc(p.imageAlt || "")}" style="display:block;width:100%;max-width:544px;border-radius:12px;margin:0 0 12px">` : "") +
+    kicker(p.category) + `<h2 style="margin:0 0 8px;font:normal 22px/1.3 ${SERIF};color:#1f3d2f"><a href="${esc(url(p))}" style="color:#1f3d2f;text-decoration:none">${esc(p.title)}</a></h2>` + paras(p.summary) + `</td></tr>`;
+  const body = kicker("This week on Arogyaveda") + h1(list.length === 1 ? "A new story for you" : `${list.length} new stories for you`) +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${list.map(item).join("")}</table>`;
+  return { subject: list.length === 1 ? list[0].title : `This week: ${list[0].title} and ${list.length - 1} more`, html: layout({ site, settings, preheader: list.map(p => p.title).join(" · "), body, unsub }), unsub,
+    text: `This week on Arogyaveda\n\n${list.map(p => `${p.title}\n${p.summary}\n${url(p)}`).join("\n\n")}\n\nWith care,\n${settings.name}\n\nUnsubscribe: ${unsub}` };
 }
 export function replyEmail(q, settings, site) {
   const hi = q.name ? `Hi ${q.name},` : "Hi,";
@@ -112,7 +123,7 @@ export async function run({ kind, id, force, site, settings, posts, serviceKey }
 
   if (kind === "newsletter") {
     const post = posts.find(p => p.id === id);
-    if (!post) throw new Error(`No story with id "${id}"`);
+    if (!post) throw new Error(`No published story with id "${id}" (drafts and scheduled stories can't be emailed yet).`);
     const ledger = fs.existsSync(LEDGER) ? JSON.parse(fs.readFileSync(LEDGER, "utf8")) : {};
     if (ledger[id] && !force) { console.log(`"${post.title}" was already sent on ${ledger[id].sentAt}. Choose "send again" to repeat.`); return 0; }
     const list = await db("subscribers?select=email,token");
@@ -141,12 +152,26 @@ export async function run({ kind, id, force, site, settings, posts, serviceKey }
     console.log(`Welcomed ${list.length - failed} new subscriber(s).`);
     return failed;
   }
+  if (kind === "digest") {
+    if (!(settings.newsletter || {}).digest && !force) { console.log("The weekly digest is off (Site settings > Newsletter)."); return 0; }
+    // Stories that went live in the last 7 days and weren't in an earlier digest (the ledger keeps "digest:<id>").
+    const ledger = fs.existsSync(LEDGER) ? JSON.parse(fs.readFileSync(LEDGER, "utf8")) : {}, since = Date.now() - 7 * 864e5;
+    const list = posts.filter(p => !ledger["digest:" + p.id] && new Date(p.publishAt || p.posted || p.date + "T12:00:00+05:30") >= since)
+      .sort((a, b) => String(b.publishAt || b.posted || b.date).localeCompare(String(a.publishAt || a.posted || a.date))).slice(0, 8);
+    if (!list.length) { console.log("No new stories this week: no digest sent."); return 0; }
+    const subs = await db("subscribers?select=email,token");
+    let sent = 0;
+    for (const s of subs) if (await deliver(s.email, digestEmail(list, settings, site, s.token))) sent++;
+    console.log(`Sent the digest (${list.length} stories) to ${sent} of ${subs.length} subscribers.`);
+    if (sent) { const at = new Date().toISOString(); for (const p of list) ledger["digest:" + p.id] = { sentAt: at, sent }; fs.writeFileSync(LEDGER, JSON.stringify(ledger, null, 2) + "\n"); }
+    return subs.length - sent;
+  }
   throw new Error("Unknown email kind: " + kind);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(ROOT, "tools", "send_email.mjs")) {
   const env = process.env;
-  if (!env.SUPABASE_SERVICE_KEY) { console.log("Email isn't set up yet (SUPABASE_SERVICE_KEY). See SETUP.md, Newsletter."); process.exit(env.KIND === "welcome" ? 0 : 1); }
+  if (!env.SUPABASE_SERVICE_KEY) { console.log("Email isn't set up yet (SUPABASE_SERVICE_KEY). See SETUP.md, Newsletter."); process.exit(["welcome", "digest"].includes(env.KIND) ? 0 : 1); }
   for (const k of ["SUPABASE_SERVICE_KEY"]) {
     env[k] = env[k].trim();
     if (/\s|•/.test(env[k])) {

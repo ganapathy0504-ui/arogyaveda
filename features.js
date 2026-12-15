@@ -24,6 +24,7 @@ const inSeries = name => posts.filter(p => p.series === name).sort((a, b) => (a.
 function seriesBox(p) {
   if (!p.series) return "";
   const list = inSeries(p.series), at = list.findIndex(x => x.id === p.id);
+  if (at < 0) return "";  // a draft in preview isn't in the list yet
   return `<aside class="series-box"><span class="kicker">Series · Part ${at + 1} of ${list.length}</span>
     <h2><a href="#/series/${slugify(p.series)}">${esc(p.series)}</a></h2>
     <ol>${list.map(x => `<li class="${x.id === p.id ? "on" : ""}">${x.id === p.id ? esc(x.title) : `<a href="#/post/${x.id}">${esc(x.title)}</a>`}</li>`).join("")}</ol>
@@ -40,12 +41,15 @@ function storyText(p) {
 }
 const langSwitch = p => p.ta && p.ta.body ? `<div class="lang-switch" role="group" aria-label="Language"><button type="button" data-lang="en">English</button><button type="button" data-lang="ta" lang="ta">தமிழ்</button></div>` : "";
 const helpedBtn = p => dbConf() ? `<button type="button" class="helped" data-helped="${esc(p.id)}"><svg class="icon"><use href="#i-heart"/></svg><span>This helped me</span><b></b></button>` : "";
-function storyAfter(p) {
+function storyAfter(p, preview) {
   const art = page.querySelector(".post");
   const setLang = l => { art.classList.toggle("ta", l === "ta"); art.querySelectorAll("[data-lang]").forEach(b => b.classList.toggle("on", b.dataset.lang === l)); localStorage.setItem("av-lang", l); };
   if (art.querySelector(".lang-switch")) setLang(localStorage.getItem("av-lang") === "ta" ? "ta" : "en");
   art.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => setLang(b.dataset.lang));
+  listenInit(art, p); saveInit(art); pollInit(art, p, preview); commentsInit(p, preview);
+  if (preview) return art.querySelectorAll("[data-helped]").forEach(b => b.disabled = true);  // preview: nothing is counted
   if (!dbConf()) return;
+  track(p.id);
   const seen = "av-view-" + p.id;
   if (!sessionStorage.getItem(seen)) { sessionStorage.setItem(seen, 1); db("/rest/v1/rpc/bump", { p: p.id, k: "view" }).catch(() => {}); }
   const b = art.querySelector("[data-helped]"); if (!b) return;
@@ -58,6 +62,161 @@ function storyAfter(p) {
     db("/rest/v1/rpc/bump", { p: p.id, k: "helped" }).catch(() => {});
   };
 }
+
+// ---------- only live posts are shown (not drafts, not ones scheduled for later) ----------
+const live = p => !p.draft && (!p.publishAt || new Date(p.publishAt) <= new Date());
+async function dbGet(path) {
+  const d = dbConf(); if (!d) throw new Error("not set up");
+  const r = await fetch(d.url + path, { headers: { apikey: d.key, Authorization: "Bearer " + d.key } });
+  if (!r.ok) throw new Error("db " + r.status);
+  return r.json();
+}
+const dateOf = iso => new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
+
+// ---------- traffic: where readers came from, counted once per page view ----------
+// utm_source wins, else the referring site; our own pages and no referrer count as "direct".
+const trackSrc = (() => {
+  const u = (new URLSearchParams(location.search).get("utm_source") || "").toLowerCase();
+  let h = ""; try { h = new URL(document.referrer).hostname.toLowerCase(); } catch {}
+  if (!u && (!h || h === location.hostname)) return "direct";
+  const s = u || h;  // mail.google.com is email, so email is checked before google
+  return ([["email", /mail|newsletter/], ["instagram", /instagram|^ig$/], ["whatsapp", /whatsapp|wa\.me|^wa$/], ["facebook", /facebook|^fb$|fb\.(com|me)/],
+    ["youtube", /youtube|youtu\.be|^yt$/], ["google", /google/]].find(([, r]) => r.test(s)) || ["other"])[0];
+})();
+const track = id => dbConf() && db("/rest/v1/rpc/track", { p: id, src: trackSrc }).catch(() => {});
+
+// ---------- Listen: the browser reads the story aloud (English, or Tamil when there's a Tamil version) ----------
+const listenBtn = p => "speechSynthesis" in window ? `<div class="listen" role="group" aria-label="Listen to this story">
+    <button type="button" class="listen-play"><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg><span>Listen</span></button>
+    <button type="button" class="listen-stop" hidden>Stop</button>
+    ${p.ta && p.ta.body ? `<select aria-label="Reading language"><option value="en-IN">English</option><option value="ta-IN" lang="ta">தமிழ்</option></select>` : ""}
+    <span class="listen-msg" role="status"></span></div>` : "";
+let listenRun = 0;
+function listenInit(art, p) {
+  const box = art.querySelector(".listen"); if (!box) return;
+  const synth = speechSynthesis, play = box.querySelector(".listen-play"), stop = box.querySelector(".listen-stop"), sel = box.querySelector("select"), msg = box.querySelector(".listen-msg");
+  let state = "idle";
+  const set = s => { state = s; play.querySelector("span").textContent = s === "playing" ? "Pause" : s === "paused" ? "Resume" : "Listen"; stop.hidden = s === "idle"; };
+  const halt = () => { listenRun++; synth.cancel(); set("idle"); };
+  if (sel) sel.value = localStorage.getItem("av-lang") === "ta" ? "ta-IN" : "en-IN";
+  play.onclick = () => {
+    if (state === "playing") { synth.pause(); return set("paused"); }
+    if (state === "paused") { synth.resume(); return set("playing"); }
+    const lang = sel ? sel.value : "en-IN", ta = lang === "ta-IN", run = ++listenRun;
+    const voices = synth.getVoices(), voice = voices.find(v => v.lang.replace("_", "-").toLowerCase().startsWith(ta ? "ta" : "en-in"));
+    msg.textContent = ta && voices.length && !voice ? "This device has no Tamil voice, so the reading may not sound right." : "";
+    // one sentence per utterance: some browsers stop reading long texts part-way
+    const parts = (ta ? [p.ta.title || p.title, p.ta.body] : [p.title, p.body]).join("\n").split(/(?<=[.!?।])\s+|\n+/).map(s => s.trim()).filter(Boolean);
+    synth.cancel();
+    parts.forEach((s, i) => { const u = new SpeechSynthesisUtterance(s); u.lang = lang; if (voice) u.voice = voice;
+      if (i === parts.length - 1) u.onend = () => run === listenRun && set("idle"); synth.speak(u); });
+    set("playing");
+  };
+  stop.onclick = () => { halt(); play.focus(); };
+  if (sel) sel.onchange = halt;
+}
+
+// ---------- recipe card, saved recipes ----------
+const SAVED = "av-saved-recipes";
+const savedIds = () => { try { return JSON.parse(localStorage.getItem(SAVED)) || []; } catch { return []; } };
+function recipeCard(p) {
+  if (!(p.ingredients || []).length) return "";
+  const meta = [["Serves", p.servings, ""], ["Prep", p.prepMins, " min"], ["Cook", p.cookMins, " min"]].filter(m => +m[1] > 0);
+  return `<section class="recipe" aria-labelledby="rc-h"><span class="kicker">Recipe</span><h2 id="rc-h">${esc(p.title)}</h2>
+    ${meta.length ? `<ul class="recipe-meta">${meta.map(([k, v, u]) => `<li>${k} <b>${+v}${u}</b></li>`).join("")}</ul>` : ""}
+    <h3>Ingredients</h3><ul>${p.ingredients.map(i => `<li>${esc(i)}</li>`).join("")}</ul>
+    ${(p.steps || []).length ? `<h3>Method</h3><ol>${p.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
+    <div class="recipe-actions"><button type="button" class="btn-pill light" data-print><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Print</button>
+      <button type="button" class="btn-pill light" data-save="${esc(p.id)}" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><span>Save recipe</span></button></div></section>`;
+}
+function saveInit(art) {
+  const b = art.querySelector("[data-save]"); if (!b) return;
+  const id = b.dataset.save, show = on => { b.setAttribute("aria-pressed", on); b.querySelector("span").textContent = on ? "Saved" : "Save recipe"; };
+  show(savedIds().includes(id));
+  b.onclick = () => { const list = savedIds().filter(x => x !== id), on = b.getAttribute("aria-pressed") !== "true";
+    localStorage.setItem(SAVED, JSON.stringify(on ? [id, ...list] : list)); show(on); };
+}
+function savedStrip() {
+  const list = savedIds().map(id => posts.find(p => p.id === id)).filter(Boolean);
+  return list.length ? `<section class="saved" aria-labelledby="sv-h"><h2 id="sv-h">Your saved recipes</h2><div class="saved-row">${list.map(p => `<a href="#/post/${esc(p.id)}">${esc(p.title)}</a>`).join("")}</div></section>` : "";
+}
+
+// ---------- poll or quiz (one vote per browser) ----------
+function pollBox(p) {
+  const q = p.poll, opts = ((q || {}).options || []).slice(0, 6);
+  if (!q || !q.question || opts.length < 2) return "";
+  return `<section class="poll" aria-labelledby="poll-h"><span class="kicker">${q.kind === "quiz" ? "Quick quiz" : "Quick poll"}</span><h2 id="poll-h">${esc(q.question)}</h2>
+    <div class="poll-opts">${opts.map((o, i) => `<button type="button" data-opt="${i}" aria-pressed="false"><i class="poll-bar"></i><span class="poll-t">${esc(o.text)}</span><span class="poll-n"></span></button>`).join("")}</div>
+    <p class="poll-msg" role="status"></p></section>`;
+}
+function pollInit(art, p, preview) {
+  const box = art.querySelector(".poll"); if (!box) return;
+  const quiz = p.poll.kind === "quiz", key = "av-vote-" + p.id, btns = [...box.querySelectorAll("[data-opt]")], msg = box.querySelector(".poll-msg");
+  const show = async i => {
+    btns.forEach(b => { b.disabled = true; b.classList.toggle("on", +b.dataset.opt === i); b.setAttribute("aria-pressed", +b.dataset.opt === i); });
+    if (quiz) return msg.textContent = p.poll.options[i].result || "Thanks for answering!";
+    if (preview) return msg.textContent = "Preview: votes aren't counted.";
+    try {
+      const rows = await db("/rest/v1/rpc/poll_counts", { p: p.id }) || [];
+      const n = btns.map((_, j) => +(rows.find(r => +r.option === j) || {}).n || 0), total = n.reduce((a, b) => a + b, 0);
+      if (!total) throw 0;
+      btns.forEach((b, j) => { const pc = Math.round(n[j] / total * 100); b.querySelector(".poll-n").textContent = pc + "%"; b.style.setProperty("--pc", pc + "%"); });
+      box.classList.add("counted");
+      msg.textContent = `Thanks for voting! ${total} ${total === 1 ? "vote" : "votes"} so far.`;
+    } catch { msg.textContent = "Thanks for voting!"; }
+  };
+  const had = localStorage.getItem(key);
+  if (!preview && had !== null && btns[+had]) return show(+had);
+  btns.forEach(b => b.onclick = async () => {
+    const i = +b.dataset.opt; btns.forEach(x => x.disabled = true);
+    if (!preview) { localStorage.setItem(key, i); await db("/rest/v1/rpc/vote", { p: p.id, o: i }).catch(() => {}); }
+    show(i);
+  });
+}
+
+// ---------- sources ----------
+function sourcesBox(p) {
+  const list = (p.sources || []).filter(s => s && s.text);
+  return list.length ? `<section class="sources" aria-labelledby="src-h"><h2 id="src-h">Sources</h2><ol>${list.map(s =>
+    `<li>${/^https?:\/\//i.test(s.url || "") ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.text)}</a>` : esc(s.text)}</li>`).join("")}</ol></section>` : "";
+}
+
+// ---------- comments: visitors post, she approves in the console; only approved ones are readable ----------
+const commentsBox = p => dbConf() ? `<section class="comments wrap narrow" aria-labelledby="cm-h"><div class="section-head"><h2 id="cm-h">Comments</h2></div>
+    <div class="cm-list" aria-live="polite"></div>
+    <form class="ask cm-form"><h3>Leave a comment</h3>
+      <label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>
+      <label>Your comment<textarea name="body" required minlength="3" maxlength="2000" rows="5"></textarea></label>
+      <p class="tool-note">Comments appear once I've read them. Please don't share private medical details.</p>
+      <div><button class="btn-pill" type="submit">Post comment</button></div><p class="news-msg" role="status"></p></form></section>` : "";
+async function commentsInit(p, preview) {
+  const box = page.querySelector(".comments"); if (!box) return;
+  const list = box.querySelector(".cm-list"), f = box.querySelector(".cm-form"), msg = f.querySelector(".news-msg"), btn = f.querySelector("button");
+  if (preview) { [...f.elements].forEach(e => e.disabled = true); return msg.textContent = "Comments are turned off in preview."; }
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f)), name = d.name.trim(), body = d.body.trim();
+    if (!name || body.length < 3 || body.length > 2000) return msg.textContent = "Please add your name and a comment of 3 to 2000 characters.";
+    btn.disabled = true; msg.textContent = "Sending…";
+    try { await db("/rest/v1/comments", { post: p.id, name: name.slice(0, 80), body }); f.reset(); msg.textContent = "Thanks! Your comment will appear once it's approved."; }
+    catch { msg.textContent = "Sorry, that didn't send. Please try again later."; }
+    btn.disabled = false;
+  };
+  const who = (S.name || "Ghayathri").split(" ")[0];
+  try {
+    const rows = await dbGet(`/rest/v1/comments?post=eq.${encodeURIComponent(p.id)}&select=id,name,body,reply,created_at&order=created_at`);
+    list.innerHTML = rows.length ? `<ol class="cm-items">${rows.map(c => `<li class="cm"><p class="cm-by"><b>${esc(c.name)}</b> · <time datetime="${esc(c.created_at)}">${dateOf(c.created_at)}</time></p>${paras(c.body)}
+      ${c.reply ? `<div class="cm-reply"><p class="cm-by"><b>${esc(who)} replied</b></p>${paras(c.reply)}</div>` : ""}</li>`).join("")}</ol>`
+      : `<p class="muted-line">No comments yet. Be the first to share your thoughts.</p>`;
+  } catch { list.innerHTML = ""; }
+}
+
+// ---------- preview of an unpublished post, written by the console ----------
+function previewPost() {
+  try { const p = JSON.parse(localStorage.getItem("av-preview")); return p && p.title ? { id: "preview", category: "Nutrition", summary: "", body: "", ...p, date: p.date || new Date().toISOString().slice(0, 10) } : null; }
+  catch { return null; }
+}
+addEventListener("storage", e => { if (e.key === "av-preview" && /^#\/preview/.test(location.hash)) route(); });  // the console updated the draft
 
 // ---------- home additions ----------
 const PILLARS = [["nutrition", "Nutrition", "Everyday clinical nutrition for Indian kitchens."], ["gut-health", "Gut Health", "Digestion, the microbiome and the gut–brain link."],
@@ -518,6 +677,34 @@ const EXTRA = {
       } };
   },
   book() {
+    const c = S.consult || {}, svc = (c.services || []).filter(s => s && s.name), pay = /^https:\/\//.test(c.payLink || "") ? c.payLink : "";
+    if (c.on) return { title: "Book a consultation · Arogyaveda", html: `<div class="wrap narrow">${head("Sessions", "Book a consultation", esc(c.intro || ""))}
+      ${svc.length ? `<div class="svc-grid">${svc.map(s => `<div class="svc"><h3>${esc(s.name)}</h3><p>${+s.minutes > 0 ? `<span>${+s.minutes} min</span>` : "<span></span>"}${s.price ? `<b>${esc(s.price)}</b>` : ""}</p></div>`).join("")}</div>` : ""}
+      ${dbConf() ? `<form class="ask book-form" id="bookf"><h2>Request a slot</h2>
+        <div class="form-grid"><label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>
+        <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <label>Phone <small>optional</small><input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
+        ${svc.length ? `<label>Service<select name="service">${svc.map(s => `<option>${esc(s.name)}</option>`).join("")}</select></label>` : ""}</div>
+        <label>Preferred day and time<input name="preferred" maxlength="200" placeholder="e.g. weekday evenings after 6 pm"></label>
+        <label>Message <small>optional</small><textarea name="message" maxlength="2000" rows="4"></textarea></label>
+        <p class="tool-note">Please don't share detailed medical records here; we can talk about them in the session. Your request is stored privately and only I can read it.</p>
+        <div><button class="btn-pill" type="submit">Send booking request</button></div><p class="news-msg" role="status"></p></form>`
+        : /^https:\/\//.test(S.booking || "") ? `<a class="btn-pill" href="${esc(S.booking)}" target="_blank" rel="noopener">See available times</a>` : ""}</div>`,
+      after() {
+        const f = page.querySelector("#bookf"); if (!f) return;
+        f.onsubmit = async e => {
+          e.preventDefault();
+          const d = Object.fromEntries(new FormData(f)), msg = f.querySelector(".news-msg"), btn = f.querySelector("button");
+          btn.disabled = true; msg.textContent = "Sending…";
+          try {
+            await db("/rest/v1/bookings", { name: d.name.trim(), email: d.email.trim().toLowerCase(), phone: (d.phone || "").trim() || null, service: d.service || null,
+              preferred: (d.preferred || "").trim() || null, message: (d.message || "").trim() || null });
+            f.outerHTML = `<div class="result book-done" tabindex="-1"><h3>Thank you, ${esc(d.name.trim())}!</h3><p>Your request reached me. I'll email you to confirm the time.</p>
+              ${pay ? `<p><a class="btn-pill" href="${esc(pay)}" target="_blank" rel="noopener">Pay to confirm your slot</a></p>` : ""}</div>`;
+            page.querySelector(".book-done").focus();
+          } catch { btn.disabled = false; msg.textContent = "Sorry, that didn't send. Please try again later."; }
+        };
+      } };
     const url = S.booking; if (!url || !/^https:\/\//.test(url)) return null;
     return { title: "Book a session · Arogyaveda", html: `<div class="wrap narrow">${head("Sessions", "Book a session", esc(S.bookingText || ""))}
       <a class="btn-pill" href="${esc(url)}" target="_blank" rel="noopener">See available times</a></div>` };
@@ -532,11 +719,13 @@ const EXTRA = {
       } };
   } };
 
-// Booking link in the menu, only once she sets one.
+// Booking link in the menu and footer, only once she turns on consultations or sets a booking link.
+const bookable = () => !!(S.consult || {}).on || /^https:\/\//.test(S.booking || "");
 function bookingNav() {
-  if (!S.booking || !/^https:\/\//.test(S.booking)) return;
+  if (!bookable()) return;
   const li = document.createElement("li"); li.innerHTML = `<a href="#/book">Book</a>`;
   document.querySelector("nav ul").append(li);
+  document.querySelectorAll(".book-link").forEach(e => e.hidden = false);
 }
 
 // Installable app: a small offline cache, so saved pages open without a connection.

@@ -93,3 +93,103 @@ alter table public.subscribers add column if not exists welcomed boolean not nul
 
 -- The email workflow (service key) reads subscribers and questions and marks them sent.
 grant select, update on public.subscribers, public.questions to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- December 2026 update: comments, polls, reader sources and times, consultation bookings.
+-- Safe to run again.
+
+-- Comments: visitors write, nothing shows until she approves it. Visitors only ever read approved ones.
+create table if not exists public.comments (
+  id bigint generated always as identity primary key,
+  post text not null check (post ~ '^[a-z0-9][a-z0-9-]{0,79}$'),
+  name text not null check (length(name) between 1 and 80),
+  body text not null check (length(body) between 3 and 2000),
+  approved boolean not null default false,
+  reply text check (length(reply) <= 3000),
+  created_at timestamptz not null default now()
+);
+alter table public.comments enable row level security;
+drop policy if exists "visitors comment" on public.comments;
+create policy "visitors comment" on public.comments for insert to anon with check (approved = false and reply is null);
+drop policy if exists "visitors read approved" on public.comments;
+create policy "visitors read approved" on public.comments for select to anon using (approved);
+drop policy if exists "admin manages comments" on public.comments;
+create policy "admin manages comments" on public.comments for all to authenticated using (true) with check (true);
+revoke all on public.comments from anon;
+grant insert (post, name, body) on public.comments to anon;
+grant select (id, post, name, body, reply, created_at, approved) on public.comments to anon;
+grant select, update, delete on public.comments to authenticated;
+
+-- Polls and quizzes: a count per option, no personal data.
+create table if not exists public.poll_votes (
+  post text not null, option int not null, n bigint not null default 0, primary key (post, option)
+);
+alter table public.poll_votes enable row level security;
+revoke all on public.poll_votes from anon;
+grant select on public.poll_votes to authenticated;
+drop policy if exists "admin reads votes" on public.poll_votes;
+create policy "admin reads votes" on public.poll_votes for select to authenticated using (true);
+create or replace function public.vote(p text, o int) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if p !~ '^[a-z0-9][a-z0-9-]{0,79}$' or o not between 0 and 5 then return; end if;
+  insert into poll_votes (post, option, n) values (p, o, 1) on conflict (post, option) do update set n = poll_votes.n + 1;
+end $$;
+create or replace function public.poll_counts(p text) returns table (option int, n bigint)
+  language sql security definer set search_path = public stable as $$ select option, n from poll_votes where post = p $$;
+revoke all on function public.vote(text, int), public.poll_counts(text) from public;
+grant execute on function public.vote(text, int), public.poll_counts(text) to anon, authenticated;
+
+-- Where readers come from and when (India time). Just counts.
+create table if not exists public.visits (
+  post text not null, source text not null, n bigint not null default 0, primary key (post, source)
+);
+create table if not exists public.visit_times (
+  dow int not null check (dow between 0 and 6), hour int not null check (hour between 0 and 23), n bigint not null default 0, primary key (dow, hour)
+);
+alter table public.visits enable row level security;
+alter table public.visit_times enable row level security;
+revoke all on public.visits, public.visit_times from anon;
+grant select on public.visits, public.visit_times to authenticated;
+drop policy if exists "admin reads visits" on public.visits;
+create policy "admin reads visits" on public.visits for select to authenticated using (true);
+drop policy if exists "admin reads times" on public.visit_times;
+create policy "admin reads times" on public.visit_times for select to authenticated using (true);
+-- shortcut: like bump(), anyone could inflate these by calling it in a loop; add rate limiting if the numbers ever matter.
+create or replace function public.track(p text, src text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare t timestamp := now() at time zone 'Asia/Kolkata';
+begin
+  if p !~ '^[a-z0-9][a-z0-9-]{0,79}$' then return; end if;
+  if src not in ('instagram', 'google', 'whatsapp', 'facebook', 'youtube', 'email', 'other', 'direct') then src := 'other'; end if;
+  insert into visits (post, source, n) values (p, src, 1) on conflict (post, source) do update set n = visits.n + 1;
+  insert into visit_times (dow, hour, n) values (extract(dow from t)::int, extract(hour from t)::int, 1)
+    on conflict (dow, hour) do update set n = visit_times.n + 1;
+end $$;
+revoke all on function public.track(text, text) from public;
+grant execute on function public.track(text, text) to anon, authenticated;
+
+-- Which story (or the pop-up) a subscriber signed up from.
+alter table public.subscribers add column if not exists source text check (length(source) <= 80);
+grant insert (email, source) on public.subscribers to anon;
+
+-- Consultation requests from the Book page.
+create table if not exists public.bookings (
+  id bigint generated always as identity primary key,
+  name text not null check (length(name) between 1 and 80),
+  email text not null check (email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' and length(email) <= 254),
+  phone text check (length(phone) <= 30),
+  service text check (length(service) <= 120),
+  preferred text check (length(preferred) <= 200),
+  message text check (length(message) <= 2000),
+  status text not null default 'new' check (status in ('new', 'confirmed', 'done', 'cancelled')),
+  created_at timestamptz not null default now()
+);
+alter table public.bookings enable row level security;
+drop policy if exists "visitors book" on public.bookings;
+create policy "visitors book" on public.bookings for insert to anon with check (status = 'new');
+drop policy if exists "admin manages bookings" on public.bookings;
+create policy "admin manages bookings" on public.bookings for all to authenticated using (true) with check (true);
+revoke all on public.bookings from anon;
+grant insert (name, email, phone, service, preferred, message) on public.bookings to anon;
+grant select, update, delete on public.bookings to authenticated;

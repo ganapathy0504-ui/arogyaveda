@@ -468,3 +468,77 @@ footer a:hover { color: #fff; text-decoration: underline; }
 .news-pop .news-msg { min-height: 1.2em; font-size: .85rem; color: var(--sandal); margin: .5rem 0 0; }
 .news-pop .pop-x { position: absolute; top: .6rem; right: .8rem; border: 0; background: none; color: #c9d6cd; font-size: 1.6rem; line-height: 1; cursor: pointer; }
 .news-pop .pop-later { border: 0; background: none; color: #a9bcae; text-decoration: underline; cursor: pointer; font: inherit; font-size: .9rem; margin-top: .3rem; }
+
+/* ---------- reader features: listen, recipe card, poll, sources, comments, booking, preview ---------- */
+.listen { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem; margin-top: 1rem; }
+.listen button, .listen select { display: inline-flex; align-items: center; gap: .45rem; font: inherit; font-size: .88rem; color: var(--green); background: #fffdf8; border: 1px solid var(--rule); border-radius: 999px; padding: .4rem .95rem; cursor: pointer; max-width: 100%; }
+.listen button:hover, .listen select:hover { border-color: var(--green-2); }
+.listen button[hidden] { display: none; }
+.listen .icon { width: 18px; height: 18px; stroke-width: 1.6; }
+.listen-msg { flex-basis: 100%; font-size: .82rem; color: var(--muted); }
+.listen-msg:empty { display: none; }
+.recipe { background: #fbf6ee; border: 1px solid var(--sandal-2); border-top: 4px solid var(--green); border-radius: 18px; padding: 1.4rem clamp(1rem, 4vw, 2rem); margin: 2.2rem 0; overflow-wrap: anywhere; }
+.recipe h2 { margin: .3rem 0 .8rem; font-size: 1.6rem; }
+.recipe h3 { font-size: 1.15rem; margin: 1.2rem 0 .4rem; }
+.recipe ul, .recipe ol { padding-left: 1.3rem; margin: 0; }
+.recipe li { margin: .25rem 0; }
+.recipe .recipe-meta { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.recipe-meta li { background: #fff; border: 1px solid var(--rule); border-radius: 999px; padding: .15rem .8rem; font-size: .88rem; color: var(--muted); margin: 0; }
+.recipe-meta b { color: var(--green); }
+.recipe-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.3rem; }
+.recipe-actions .icon { width: 17px; height: 17px; stroke-width: 1.6; }
+.recipe-actions [aria-pressed="true"] { background: var(--green); color: #fff; border-color: var(--green); }
+.recipe-actions [aria-pressed="true"] .icon { fill: currentColor; }
+.saved { padding: 0 0 2.5rem; }
+.saved h2 { font-size: 1.3rem; margin: 0 0 .7rem; }
+.saved-row { display: flex; flex-wrap: wrap; gap: .6rem; }
+.saved-row a { max-width: 100%; background: #fffdf9; border: 1px solid var(--rule); border-left: 4px solid var(--gold); border-radius: 12px; padding: .55rem .9rem; color: var(--green); text-decoration: none; font-family: var(--serif); line-height: 1.35; }
+.saved-row a:hover { border-color: var(--green-2); }
+.poll { background: #fffdf9; border: 1px solid var(--rule); border-radius: 18px; padding: 1.3rem clamp(1rem, 4vw, 1.6rem); margin: 2rem 0; }
+.poll h2 { font-size: 1.35rem; margin: .3rem 0 .9rem; }
+.poll-opts { display: grid; gap: .5rem; }
+.poll-opts button { position: relative; overflow: hidden; display: flex; justify-content: space-between; gap: 1rem; text-align: left; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--rule); border-radius: 12px; padding: .7rem 1rem; cursor: pointer; }
+.poll-opts button:hover:not(:disabled) { border-color: var(--green-2); }
+.poll-opts button:disabled { cursor: default; color: var(--ink); opacity: 1; }
+.poll-opts button.on { border-color: var(--green); box-shadow: inset 4px 0 0 var(--green); font-weight: 600; }
+.poll-t, .poll-n { position: relative; min-width: 0; overflow-wrap: anywhere; }
+.poll-n { flex: none; font-weight: 600; color: var(--green); }
+.poll-bar { position: absolute; inset: 0 auto 0 0; width: 0; background: #e3ecdf; transition: width .5s ease; }
+.poll.counted .poll-bar { width: var(--pc, 0); }
+.poll-msg { margin: .8rem 0 0; color: var(--green); font-weight: 500; }
+.poll-msg:empty { display: none; }
+.sources { margin: 2rem 0; font-size: .92rem; }
+.sources h2 { font-size: 1.2rem; margin: 0 0 .5rem; }
+.sources ol { padding-left: 1.4rem; margin: 0; color: var(--muted); }
+.sources li { margin: .3rem 0; overflow-wrap: anywhere; }
+.comments { padding-bottom: 4.5rem; }
+.cm-items { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: 1rem; }
+.cm { background: #fffdf9; border: 1px solid var(--rule); border-radius: 14px; padding: 1rem 1.2rem; overflow-wrap: anywhere; }
+.cm p { margin: .3rem 0; }
+.cm-by { font-size: .85rem; color: var(--muted); }
+.cm-by b { color: var(--green); }
+.cm-reply { margin-top: .7rem; border-left: 3px solid var(--gold); background: #f3ead9; border-radius: 0 10px 10px 0; padding: .5rem .9rem; }
+.cm-form h3, .book-form h2 { margin: 0; }
+.ask select { font: inherit; border: 1px solid var(--rule); border-radius: 12px; padding: .6rem .8rem; background: #fff; width: 100%; }
+.ask .news-msg { color: var(--green); font-weight: 500; margin: 0; }
+.ask .news-msg:empty { display: none; }
+.svc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; margin: 0 0 2.5rem; }
+.svc { background: #fffdf9; border: 1px solid var(--rule); border-top: 3px solid var(--green); border-radius: 18px; padding: 1.1rem 1.3rem; }
+.svc h3 { margin: 0 0 .5rem; font-size: 1.25rem; }
+.svc p { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; color: var(--muted); }
+.svc b { color: var(--green); font-family: var(--serif); font-size: 1.25rem; font-weight: 500; }
+.book-form { margin-bottom: 4rem; }
+.book-done { margin-bottom: 4rem; }
+.about-book { margin-top: 1.8rem; }
+.offer { color: var(--sandal) !important; font-weight: 500; margin-top: .5rem !important; }
+.news-msg a { color: #fff; text-decoration: underline; font-weight: 600; }
+.preview-ribbon { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 60; background: var(--gold); color: #fff; font-size: .75rem; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; padding: .35rem 1.2rem; border-radius: 999px; box-shadow: 0 8px 18px -8px rgba(0,0,0,.5); pointer-events: none; }
+.listen :is(button, select):focus-visible, .recipe-actions button:focus-visible, .poll-opts button:focus-visible, .btn-pill:focus-visible, .saved-row a:focus-visible, .sources a:focus-visible, .ask :is(input, textarea, select):focus-visible, .book-done:focus-visible { outline: 2px solid var(--green-2); outline-offset: 2px; }
+@media print {
+  /* the recipe card's Print button: only the card */
+  body.print-recipe > :not(#page), body.print-recipe #page *:not(.recipe, .recipe *, :has(.recipe)) { display: none !important; }
+  body.print-recipe .split-row { display: block !important; }
+  body.print-recipe .post { padding: 0; }
+  .recipe { break-inside: avoid; border: 1px solid #999; }
+  .recipe-actions, .listen, .poll, .comments { display: none !important; }
+}

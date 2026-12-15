@@ -20,15 +20,17 @@ export function siteUrl() {
   return name.toLowerCase() === `${owner.toLowerCase()}.github.io` ? `https://${name}` : `https://${owner}.github.io/${name}`;
 }
 
+// Drafts and posts scheduled for later aren't public yet: pages, sharing and emails only ever see live posts.
+export const live = (p, now = new Date()) => !p.draft && (!p.publishAt || new Date(p.publishAt) <= now);
 export function loadPosts() {
   const ig = fs.existsSync(path.join(ROOT, "instagram-posts.js")) ? read("instagram-posts.js") : "const IG_POSTS = [];";
-  return vm.runInNewContext(`${read("posts.js")}\n${ig}\n;[...POSTS, ...IG_POSTS]`, {});
+  return vm.runInNewContext(`${read("posts.js")}\n${ig}\n;[...POSTS, ...IG_POSTS]`, {}).filter(p => live(p));
 }
 
 const attr = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const json = o => JSON.stringify(o).replace(/</g, "\\u003c");  // safe inside <script>
 
-function headTags({ title, description, url, image, type, extra = "" }) {
+function headTags({ title, description, url, image, type, imageAlt = "", extra = "" }) {
   return `<!-- og:start -->
   <link rel="canonical" href="${attr(url)}">
   <meta property="og:site_name" content="Arogyaveda">
@@ -36,7 +38,7 @@ function headTags({ title, description, url, image, type, extra = "" }) {
   <meta property="og:title" content="${attr(title)}">
   <meta property="og:description" content="${attr(description)}">
   <meta property="og:url" content="${attr(url)}">
-  <meta property="og:image" content="${attr(image)}">
+  <meta property="og:image" content="${attr(image)}">${imageAlt ? `\n  <meta property="og:image:alt" content="${attr(imageAlt)}">` : ""}
   <meta name="twitter:card" content="summary_large_image">${extra}
   <!-- og:end -->`;
 }
@@ -63,16 +65,23 @@ export function build(site) {
   for (const p of posts) {
     if (!/^[\w-]+$/.test(p.id)) { console.warn(`skipped story with unusual id: ${p.id}`); continue; }
     const url = `${site}/stories/${p.id}.html`;
-    const image = site + "/" + (p.image || "images/logo.png");
+    const image = site + "/" + (p.image || "images/logo.png"), description = p.seo || p.summary;
     const ld = { "@context": "https://schema.org", "@type": p.category === "Recipes" ? "Recipe" : "BlogPosting",
-      headline: p.title, name: p.title, description: p.summary, image, author: AUTHOR, datePublished: p.posted || p.date,
+      headline: p.title, name: p.title, description, image, author: AUTHOR, datePublished: p.posted || p.date,
       mainEntityOfPage: url, publisher: { "@type": "Organization", name: "Arogyaveda", logo: { "@type": "ImageObject", url: site + "/images/logo.png" } } };
-    if (p.ingredients) { ld.recipeIngredient = p.ingredients; ld.recipeInstructions = (p.steps || []).map(text => ({ "@type": "HowToStep", text })); }
-    const page = fillHead(home, headTags({ title: p.title, description: p.summary, url, image, type: "article",
+    if (p.ingredients) {
+      ld.recipeIngredient = p.ingredients; ld.recipeInstructions = (p.steps || []).map(text => ({ "@type": "HowToStep", text }));
+      if (p.servings) ld.recipeYield = `${p.servings} servings`;
+      if (p.prepMins) ld.prepTime = `PT${+p.prepMins}M`;
+      if (p.cookMins) ld.cookTime = `PT${+p.cookMins}M`;
+      if (p.prepMins || p.cookMins) ld.totalTime = `PT${(+p.prepMins || 0) + (+p.cookMins || 0)}M`;
+    }
+    if (p.sources?.length) ld.citation = p.sources.map(s => s.url ? { "@type": "CreativeWork", name: s.text, url: s.url } : s.text);
+    const page = fillHead(home, headTags({ title: p.title, description, url, image, imageAlt: p.imageAlt, type: "article",
         extra: `\n  <script type="application/ld+json">${json(ld)}</script>` }))
       .replace("<head>", '<head>\n  <base href="../">')
       .replace(/<title>[^<]*<\/title>/, `<title>${attr(p.title)} · Arogyaveda</title>`)
-      .replace(/(<meta name="description" content=")[^"]*/, `$1${attr(p.summary)}`)
+      .replace(/(<meta name="description" content=")[^"]*/, `$1${attr(description)}`)
       .replace("<body>", `<body data-post="${p.id}">`);
     fs.writeFileSync(path.join(dir, `${p.id}.html`), page);
     keep.add(`${p.id}.html`);

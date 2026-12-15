@@ -173,6 +173,22 @@ You can still copy the emails into a Bcc instead. India's DPDP Act and
 anti-spam rules expect an easy way to unsubscribe: honour replies asking to be removed (Remove
 button in the console).
 
+## Writer tools (December 2026 update)
+
+**Once:** run the database update so comments, polls, reader stats and bookings work. In Supabase open **SQL Editor > New query**, paste the whole of `tools/database.sql` and click **Run** (it's safe to run again). Until then those parts of the console show "Run the database update".
+
+- **Drafts, autosave, scheduling:** *Save draft* keeps a post off the site. Pick a *Publish on* date and time to schedule it: it appears on the site, and is shared to social media, within an hour of that time. Note: drafts and scheduled posts are stored in `posts.js`, which anyone can read on GitHub, so don't put anything private in them.
+- **Preview:** see the post exactly as readers will, on a phone and a computer, before publishing.
+- **Check my post:** the AI suggests grammar fixes, better titles, and health claims that need a source or a "talk to your doctor" note. Nothing changes until you click Apply or Use.
+- **Sources, SEO, recipe card, poll or quiz:** cards in the post editor. *AI fill* writes the Google description and the photo description.
+- **Calendar:** every post by date, plus AI topic ideas for the month (festivals, seasons, health days).
+- **Comments:** readers' comments wait in *Audience* until you approve them; you can reply there.
+- **Weekly digest:** switch it on in *Site settings > Newsletter*: every Sunday at 9am, subscribers get one email with the week's new stories.
+- **Free download:** upload a PDF in *Site settings > Free download*: new subscribers get the link on the site and in their welcome email.
+- **Consultations:** switch on *Site settings > Consultations* to show a Book page. Requests appear in *Audience*. For payment, add your own Razorpay payment link (or any payment page): readers see it after booking. The site never handles card details.
+- **Stats:** *Audience* shows where readers come from (Instagram, Google, WhatsApp, email…), which stories bring subscribers, and the best times to post.
+- **Listen:** every story has a Listen button that reads it aloud with the reader's own phone or computer voice (English, and Tamil where there's a Tamil version).
+
 ## What's on the site
 
 - **Home:** the promise line (Site settings), four pillar cards, series, and a link to the tools.
