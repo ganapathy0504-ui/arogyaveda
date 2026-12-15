@@ -24,7 +24,7 @@
   <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#1f3d2f">
-  <link rel="stylesheet" href="style.css?v=feat2">
+  <link rel="stylesheet" href="style.css?v=feat3">
 </head>
 <body data-post="daily-sugar-intake">
 <!-- Line icons, used with <svg class="icon"><use href="#i-name"/></svg> -->
@@ -90,9 +90,9 @@
       <p>Arogyaveda is a personal blog. You can read everything without giving any personal information.</p>
       <h2>What you choose to share</h2>
       <p><strong>Newsletter:</strong> if you subscribe, your email address is stored so I can send you new stories. Every email has an unsubscribe link that removes your address straight away. <strong>Ask a question:</strong> if you send a question, it's stored with the name and email you choose to give (both optional), so I can read it and, if you like, reply. Only I can read the subscriber list and questions. They're kept in a Supabase database, and newsletter emails are sent through Brevo; both act only on my behalf. I never sell or share your details. To have your details removed, email me.</p>
-      <p><strong>Your account:</strong> if you sign in, your email address is stored so you can see your own plans, progress, journal, messages and bookings. Only you and I can read them, and "Delete my data" on your account page removes them. The food &amp; symptom journal stays in your browser unless I have added you as a client or member; then it is also saved to your account. <strong>Ask Arogyaveda and the meal planner:</strong> what you type there is sent to this site's server, which uses an AI service to write the answer, so please don't include private medical details.</p>
+      <p><strong>Your account:</strong> if you sign in, your email address is stored so you can see your own plans, progress, journal, messages and bookings. Only you and I can read them, and "Delete my data" on your account page removes them. The food &amp; symptom journal stays in your browser unless I have added you as a client or member; then it is also saved to your account. <strong>Ask Arogyaveda and the meal planner:</strong> what you type there is sent to this site's server, which uses an AI service to write the answer, so please don't include private medical details. <strong>What's in my thali?:</strong> the photo you choose is made smaller in your browser and sent to this site's server, which uses an AI service to look at it; it isn't published. <strong>Testimonials:</strong> if you share your experience, your name, rating and words are stored, and shown on the site (with your first name only) once I approve them, as you agreed.</p>
       <h2>What the site counts</h2>
-      <p>The site counts how many times each story is opened and how many people tap "This helped me". These are plain numbers per story, with nothing that identifies you. It sets no cookies and runs no advertising trackers. Your tool answers, reset ticks and language choice are saved only in your own browser and never sent anywhere; the mood check-in saves nothing at all.</p>
+      <p>The site counts how many times each story is opened and how many people tap "This helped me". These are plain numbers per story, with nothing that identifies you. It sets no cookies and runs no advertising trackers. Your tool answers, challenge progress and streaks, reset ticks and language choice are saved only in your own browser and never sent anywhere; the mood check-in saves nothing at all.</p>
       <h2>Third parties</h2>
       <p><strong>Fonts:</strong> the typefaces load from Google Fonts, so your browser contacts Google's servers, which can see your IP address. <strong>Hosting:</strong> the company that hosts the site may keep standard server logs (such as IP address and pages requested) for security. <strong>Social media and contact:</strong> links to Instagram, Facebook and WhatsApp take you to Meta's services, booking links to the booking service, and stories made from YouTube videos play the video from YouTube (in privacy-enhanced mode); those services have their own privacy policies.</p>
       <h2>Questions</h2>
@@ -214,7 +214,7 @@
 </footer>
 
 <script src="settings.js"></script>
-<script src="features.js?v=feat2"></script>
+<script src="features.js?v=feat3"></script>
 <script src="posts.js"></script>
 <script src="instagram-posts.js"></script>
 <script src="tools.js"></script>
@@ -263,6 +263,7 @@
   function home() {
     const [lead, ...rest] = posts;
     return `<div class="wrap">
+      ${quickStrip()}
       <a class="featured" href="#/post/${lead.id}">${media(lead)}<div>
         <span class="kicker">Latest · ${kicker(lead)}</span>
         <h1>${esc(lead.title)}</h1>
@@ -288,6 +289,7 @@
         <div class="byline">By <b>${esc(S.name || "Ghayathri Ganapathy")}</b> · ${stamp(p)}</div>
         ${reviewLine(p)}
         ${listenBtn(p)}
+        ${quickBtn(p)}
       </header>
       ${p.videoFile ? `<div class="video"><video src="${esc(p.videoFile)}" controls playsinline preload="metadata"${p.image ? ` poster="${esc(p.image)}"` : ""}></video></div>` : p.video && /^[\w-]{6,20}$/.test(p.video) ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${p.video}" title="${esc(p.title)}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` : split ? "" : media(p)}
       ${split ? `<div class="split-row"><div class="split-media">${media(p)}</div><div class="split-text">` : ""}
@@ -375,7 +377,7 @@
     } else if (name === "privacy" || name === "terms") {
       html = document.getElementById(name + "-tpl").innerHTML; title = (name === "privacy" ? "Privacy Policy" : "Terms of Use") + " · Arogyaveda";
     } else if (name === "about") {
-      html = document.getElementById("about-tpl").innerHTML.replace('<div class="about-text"></div>', `<div class="about-text">${aboutText()}</div>`); title = "About · Arogyaveda";
+      html = document.getElementById("about-tpl").innerHTML.replace('<div class="about-text"></div>', `<div class="about-text">${aboutText()}</div>`) + testiBox(); title = "About · Arogyaveda"; after = testiInit;
     } else if (EXTRA[name] && (extra = EXTRA[name](id))) {
       ({ html, title, after } = extra);
     } else {
