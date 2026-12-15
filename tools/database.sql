@@ -329,3 +329,6 @@ begin
 end $$;
 revoke all on function public.delete_my_data() from public;
 grant execute on function public.delete_my_data() to authenticated;
+
+-- Tell the API about the new tables straight away.
+notify pgrst, 'reload schema';
