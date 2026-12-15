@@ -347,7 +347,9 @@ alter table public.testimonials enable row level security;
 drop policy if exists "visitors send" on public.testimonials;
 create policy "visitors send" on public.testimonials for insert to anon, authenticated with check (not approved);
 drop policy if exists "visitors read approved" on public.testimonials;
-create policy "visitors read approved" on public.testimonials for select to anon, authenticated using (approved or public.is_admin());
+create policy "visitors read approved" on public.testimonials for select to anon using (approved);   -- visitors can't call is_admin()
+drop policy if exists "signed in read approved" on public.testimonials;
+create policy "signed in read approved" on public.testimonials for select to authenticated using (approved or public.is_admin());
 drop policy if exists "admin manages" on public.testimonials;
 create policy "admin manages" on public.testimonials for all to authenticated using (public.is_admin()) with check (public.is_admin());
 revoke all on public.testimonials from anon;
