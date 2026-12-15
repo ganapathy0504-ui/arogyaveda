@@ -22,7 +22,7 @@
   <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#1f3d2f">
-  <link rel="stylesheet" href="style.css?v=tools2">
+  <link rel="stylesheet" href="style.css?v=menu1">
 </head>
 <body>
 <!-- Line icons, used with <svg class="icon"><use href="#i-name"/></svg> -->
@@ -58,7 +58,8 @@
     <span class="tagline">Nourishing the body, healing the mind</span></span>
   </a>
   <nav>
-    <ul>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="mainmenu"><span class="menu-ico" aria-hidden="true"></span><span>Menu</span><b class="menu-here"></b></button>
+    <ul id="mainmenu">
       <li><a href="#/journal">Journal</a></li>
       <li><a href="#/nutrition">Nutrition</a></li>
       <li><a href="#/gut-health">Gut Health</a></li>
@@ -362,9 +363,17 @@
     document.title = title;
     const current = name === "post" ? "" : "#/" + name;
     document.querySelectorAll("nav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === current));
+    const here = document.querySelector("nav a.active"); document.querySelector(".menu-here").textContent = here ? here.textContent : "";
+    menu(false);
     scrollTo(0, 0);
   }
 
+  // Phones: the menu folds into a Menu button that opens a list (style.css, max-width 760px).
+  const navEl = document.querySelector("nav"), menuBtn = navEl.querySelector(".menu-btn");
+  function menu(open) { navEl.classList.toggle("open", open); menuBtn.setAttribute("aria-expanded", String(open)); }
+  menuBtn.onclick = () => menu(!navEl.classList.contains("open"));
+  addEventListener("keydown", e => { if (e.key === "Escape" && navEl.classList.contains("open")) { menu(false); menuBtn.focus(); } });
+  addEventListener("click", e => { if (!navEl.contains(e.target)) menu(false); });
   addEventListener("hashchange", route);
   // Text and links from settings.js (edited in the admin console).
   const S = typeof SETTINGS === "undefined" ? {} : SETTINGS;

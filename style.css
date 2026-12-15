@@ -156,6 +156,8 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .brand-row .brand { display: block; padding: 0 0 .3rem; }
 .brand-row .tagline { display: block; margin: 0; }
 @media (max-width: 560px) { .brand-row .logo { width: 60px; height: 60px; } .brand-row .tagline { font-size: .8rem; } }
+/* the smallest phones: the name and tagline shrink with the screen, so the header never runs off the side */
+@media (max-width: 400px) { .brand-row { gap: .6rem; padding-inline: .8rem; } .brand-row .logo { width: 52px; height: 52px; flex: none; } .brand-row .brand { font-size: clamp(1.9rem, 10.5vw, 2.4rem); } .brand-row .tagline { font-size: clamp(.66rem, 3.4vw, .8rem); } .brand-row > span { min-width: 0; } }
 
 /* footer: curved ribbon + columns */
 footer { position: relative; background: #16301f; color: #c9d6cd; font-size: .88rem; margin-top: 70px; }
@@ -188,15 +190,22 @@ footer a:hover { color: #fff; text-decoration: underline; }
 /* privacy + terms pages */
 .legal .body h2 { font-size: 1.35rem; margin: 2rem 0 .6rem; }
 
-/* phones: menu on one line (swipe sideways if it doesn't fit), centred when it does */
-@media (max-width: 560px) {
-  nav ul { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; gap: .6rem; padding: .7rem .5rem; scrollbar-width: none; }
-  nav ul::-webkit-scrollbar { display: none; }
-  nav li { flex: none; }
-  nav li:first-child { margin-left: auto; }
-  nav li:last-child { margin-right: auto; }
-  nav a { font-size: .66rem; letter-spacing: .02em; }
-  .masthead.compact nav ul { padding: .5rem 1rem; }
+/* phones and small tablets: the menu folds into a Menu button that opens a full-width list */
+.menu-btn { display: none; }
+@media (max-width: 760px) {
+  nav { position: relative; }
+  .menu-btn { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 48px; padding: 0 clamp(1rem, 5vw, 1.6rem); border: 0; background: none; color: #f5ede0; font: 600 .8rem/1 inherit; letter-spacing: .16em; text-transform: uppercase; cursor: pointer; }
+  .menu-btn:focus-visible { outline: 2px solid var(--sandal-2); outline-offset: -4px; }
+  .menu-here { margin-left: auto; font-weight: 600; color: var(--sandal-2); letter-spacing: .1em; }
+  .menu-ico, .menu-ico::before, .menu-ico::after { display: block; width: 20px; height: 2px; border-radius: 2px; background: currentColor; transition: transform .2s, opacity .2s; }
+  .menu-ico { position: relative; } .menu-ico::before, .menu-ico::after { content: ""; position: absolute; left: 0; } .menu-ico::before { top: -6px; } .menu-ico::after { top: 6px; }
+  nav.open .menu-ico { background: transparent; } nav.open .menu-ico::before { transform: translateY(6px) rotate(45deg); } nav.open .menu-ico::after { transform: translateY(-6px) rotate(-45deg); }
+  nav ul, .masthead.compact nav ul { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 30; flex-direction: column; gap: 0; padding: .4rem 0 .8rem; background: var(--green); box-shadow: 0 14px 28px -12px rgba(0,0,0,.45); text-align: left; max-height: calc(100dvh - 140px); overflow-y: auto; }
+  nav.open ul { display: flex; }
+  nav li { border-top: 1px solid rgba(255,255,255,.08); }
+  nav a { display: block; padding: .95rem clamp(1rem, 5vw, 1.6rem); font-size: .9rem; letter-spacing: .12em; }
+  nav a.active { border-bottom: 0; padding-bottom: .95rem; background: rgba(255,255,255,.07); box-shadow: inset 3px 0 0 var(--sandal-2); }
+  @media (prefers-reduced-motion: reduce) { .menu-ico, .menu-ico::before, .menu-ico::after { transition: none; } }
 }
 
 /* disclaimer on one line on wide screens; balanced lines when it must wrap */
@@ -339,7 +348,7 @@ footer a:hover { color: #fff; text-decoration: underline; }
 .news-row button:hover { background: var(--sandal); }
 .news-row:focus-within { border-color: var(--sandal-2); }
 .news .news-msg { grid-column: 2; font-size: .85rem; color: var(--sandal); min-height: 1.2em; }
-@media (max-width: 760px) { .news { grid-template-columns: 1fr; } .news .news-msg { grid-column: 1; } }
+@media (max-width: 760px) { .news { grid-template-columns: minmax(0, 1fr); } .news .news-msg { grid-column: 1; } .news-row button { flex: none; white-space: nowrap; padding: .6rem 1rem; } }
 
 /* ---------- home: promise, pillars, series, tools teaser ---------- */
 .pillars { margin: 2.5rem 0 1rem; }
