@@ -75,6 +75,7 @@
     <button data-tab="subscribers">Audience</button>
     <button data-tab="connections">Connections</button>
     <a class="btn small light" href="./" target="_blank">View site</a>
+    <button id="lockBtn" class="btn small light" type="button">Sign out</button>
   </nav>
 </header>
 <main id="app"></main>
@@ -239,7 +240,7 @@
   function login(error) {
     document.getElementById("tabs").classList.add("hidden");
     app.innerHTML = `<div class="card login">
-      <h1>Sign in</h1>
+      <h1>Connect to GitHub</h1>
       <p class="muted">The console saves straight to the website's GitHub repository. SETUP.md ("Admin console") shows how to make the access token.</p>
       <div id="msg" class="msg err" ${error ? "" : "hidden"}>${esc(error)}</div>
       <label>GitHub repository <small>like yourname/arogyaveda</small></label>
@@ -248,8 +249,6 @@
       <input id="token" type="password" value="${esc(cfg.token)}" autocomplete="off">
       <label>Claude API key <small>optional, for the AI writer</small></label>
       <input id="ckey" type="password" value="${esc(cfg.claudeKey)}" autocomplete="off">
-      <label>Audience sign-in <small>optional: the email and password of the console's audience account (SETUP.md, "Newsletter")</small></label>
-      <div class="row"><input id="sbe" type="email" placeholder="Email" autocomplete="username"><input id="sbp" type="password" placeholder="Password" autocomplete="current-password"></div>
       <p class="muted">Kept only in this browser, and you stay signed in. Use the console on your own device.</p>
       <div class="actions"><button class="btn" id="go">Open the console</button></div>
     </div>`;
@@ -259,12 +258,33 @@
       if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo) || !cfg.token) return note("err", "Fill in the repository (owner/name) and the token.");
       $("#go").disabled = true; note("info", "Connecting…");
       try {
-        await loadSite(); saveCfg();
-        if ($("#sbe").value.trim() && $("#sbp").value) await sbSignIn($("#sbe").value.trim(), $("#sbp").value).catch(() => {});
-        start();
+        await loadSite(); saveCfg(); start();
       } catch (e) { $("#go").disabled = false; note("err", e.message); }
     };
   }
+
+  // Owner lock: nothing of the console shows until she signs in with her own account (checked by
+  // Supabase; public sign-ups are off, so no one else has an account). The sign-in is remembered on this device.
+  function lock(error) {
+    document.getElementById("tabs").classList.add("hidden");
+    app.innerHTML = `<div class="card login" style="text-align:center">
+      <img src="images/logo.png" alt="" width="72" height="72" style="border-radius:50%">
+      <h1>Owner sign-in</h1>
+      <p class="muted">This console is private to the owner of Arogyaveda.</p>
+      <div id="msg" class="msg err" ${error ? "" : "hidden"}>${esc(error || "")}</div>
+      <form id="lockForm" style="text-align:left">
+        <label>Email</label><input id="le" type="email" autocomplete="username" required>
+        <label>Password</label><input id="lp" type="password" autocomplete="current-password" required>
+        <div class="actions"><button class="btn" id="lgo">Unlock</button></div>
+      </form></div>`;
+    $("#lockForm").onsubmit = async e => {
+      e.preventDefault(); $("#lgo").disabled = true;
+      try { await sbSignIn($("#le").value.trim(), $("#lp").value); proceed(); }
+      catch (err) { $("#lgo").disabled = false; note("err", err.message); }
+    };
+  }
+  function proceed() { if (cfg.repo && cfg.token) loadSite().then(start, e => login(e.message)); else login(); }
+  document.getElementById("lockBtn").onclick = () => { sbSignOut(); sbToken = ""; site = null; lock(); };
 
   function start() {
     const nav = document.getElementById("tabs"); nav.classList.remove("hidden");
@@ -587,7 +607,8 @@
 
   // ----- Audience data (her Supabase project; she only ever signs in here, never on Supabase itself) -----
   // The sign-in is kept as a refresh token in this browser, so she stays signed in until "Sign out".
-  const sbConf = () => { const N = site.settings.data.newsletter || {}, base = (N.supabaseUrl || "").replace(/\/+$/, ""); return base && N.supabaseAnonKey ? { base, anon: N.supabaseAnonKey } : null; };
+  let pubSettings = null;
+  const sbConf = () => { const N = ((site ? site.settings.data : pubSettings) || {}).newsletter || {}, base = (N.supabaseUrl || "").replace(/\/+$/, ""); return base && N.supabaseAnonKey ? { base, anon: N.supabaseAnonKey } : null; };
   let sbToken = "";
   async function sbToken_(grant, body) {
     const c = sbConf();
@@ -693,7 +714,7 @@
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "arogyaveda-subscribers.csv"; a.click();
     };
     $("#copy").onclick = async () => { await navigator.clipboard.writeText(list.map(s => s.email).join(", ")); note("ok", "Copied. Paste into the Bcc field of an email, so subscribers can't see each other."); };
-    $("#out").onclick = () => { sbSignOut(); subscribers(); };
+    $("#out").onclick = () => document.getElementById("lockBtn").click();
     app.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
       if (!confirm("Remove this subscriber? This can't be undone.")) return;
       const d = await sbFetch("subscribers?id=eq." + encodeURIComponent(b.dataset.rm), { method: "DELETE" });
@@ -787,7 +808,13 @@
   }
 
   // ---------- go ----------
-  if (cfg.repo && cfg.token) loadSite().then(start, e => login(e.message)); else login();
+  (async () => {
+    app.innerHTML = `<div class="card"><p class="muted">Loading…</p></div>`;
+    try { pubSettings = new Function(await (await fetch("settings.js", { cache: "no-store" })).text() + ";return SETTINGS;")(); } catch {}
+    if (!sbConf()) return proceed();   // database not connected yet: nothing to sign in with
+    if (cfg.sbRefresh) { try { await sbToken_("refresh_token", { refresh_token: cfg.sbRefresh }); return proceed(); } catch { sbSignOut(); } }
+    lock();
+  })();
 })();
 </script>
 </body>
